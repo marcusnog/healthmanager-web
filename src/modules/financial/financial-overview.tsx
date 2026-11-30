@@ -1013,7 +1013,6 @@ export function FinancialOverview({
                     <th>Categoria</th>
                     <th className="numeric">Valor</th>
                     <th>Metodo</th>
-                    <th>Banco</th>
                     <th>Data</th>
                     <th>Status</th>
                     <th>Acoes</th>
