@@ -972,15 +972,22 @@ export function FinancialOverview({
           </div>
 
           <div className="toolbar flex flex-col gap-3">
-            <div className="toolbar-inline flex-wrap">
-              {[{ id: undefined, name: "Todas" }, ...expenseCategories].map(({ id, name }) => (
-                <button key={id ?? "all"} className={cn("btn btn-sm", expenseCategory === id ? "btn-brand-outline" : "btn-ghost")} onClick={() => onExpenseCategoryChange(id)} type="button">{name}</button>
-              ))}
-            </div>
-            <div className="toolbar-inline flex-wrap">
-              {EXPENSE_STATUS_FILTERS.map(({ key, label }) => (
-                <button key={label} className={cn("btn btn-sm", expenseStatus === key ? "btn-brand-outline" : "btn-ghost")} onClick={() => onExpenseStatusChange(key)} type="button">{label}</button>
-              ))}
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field className="min-w-0" label="Categoria">
+                <select className="input-field" value={expenseCategory ?? ""} onChange={(e) => onExpenseCategoryChange(e.target.value || undefined)}>
+                  <option value="">Todas</option>
+                  {expenseCategories.map(({ id, name }) => (
+                    <option key={id} value={id}>{name}</option>
+                  ))}
+                </select>
+              </Field>
+              <Field className="min-w-0" label="Status">
+                <select className="input-field" value={expenseStatus ?? ""} onChange={(e) => onExpenseStatusChange(e.target.value || undefined)}>
+                  {EXPENSE_STATUS_FILTERS.map(({ key, label }) => (
+                    <option key={label} value={key ?? ""}>{label}</option>
+                  ))}
+                </select>
+              </Field>
             </div>
             <div className="toolbar-inline flex-wrap gap-3">
               <label className="min-w-0 flex-1">

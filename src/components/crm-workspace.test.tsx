@@ -474,6 +474,27 @@ describe("CrmWorkspace", () => {
     expect(await screen.findByRole("heading", { name: "Despesas" })).toBeVisible();
   });
 
+  it("combines and clears the payable category and status filters", async () => {
+    seedSession({ permissions: [Permissions.FinancePayablesView, Permissions.FinanceCategoriesView] });
+    mockFinancialQueries();
+    expenseCategoriesList.mockResolvedValue({
+      items: [{ id: "rent", name: "Aluguel" }], page: 1, pageSize: 100, total: 1,
+    });
+    renderWithProviders(<CrmWorkspace />);
+    const menu = await screen.findByRole("navigation", { name: "Menu principal" });
+    fireEvent.click(within(menu).getByRole("button", { name: "Contas a pagar" }));
+    await screen.findByRole("option", { name: "Aluguel" });
+    const category = screen.getByRole("combobox", { name: "Categoria" });
+    const status = screen.getByRole("combobox", { name: "Status" });
+    fireEvent.change(category, { target: { value: "rent" } });
+    fireEvent.change(status, { target: { value: "Pending" } });
+    await waitFor(() => expect(expensesList).toHaveBeenLastCalledWith(1, 20, "rent", "Pending", undefined, undefined));
+    fireEvent.change(category, { target: { value: "" } });
+    await waitFor(() => expect(expensesList).toHaveBeenLastCalledWith(1, 20, undefined, "Pending", undefined, undefined));
+    fireEvent.change(status, { target: { value: "" } });
+    await waitFor(() => expect(expensesList).toHaveBeenLastCalledWith(1, 20, undefined, undefined, undefined, undefined));
+  });
+
   it("hides finance sub-navigation the role lacks permission for", async () => {
     seedSession({
       role: "Secretary",
