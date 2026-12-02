@@ -296,8 +296,8 @@ export function CrmWorkspace() {
   useEffect(() => {
     if (!session) return;
     const interval = setInterval(async () => {
-      const token = await getValidAccessToken();
-      if (!token) {
+      const token = await getValidAccessToken().catch(() => null);
+      if (!token && !readStoredSessionState()) {
         window.dispatchEvent(new Event("auth:unauthorized"));
       }
     }, 60_000);

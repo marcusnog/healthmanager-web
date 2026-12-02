@@ -455,35 +455,34 @@ describe("CrmWorkspace", () => {
 
     renderWithProviders(<CrmWorkspace />);
 
-    expect(await screen.findByRole("button", { name: "Contas a receber" })).toBeVisible();
-    const menu = screen.getByRole("navigation", { name: "Menu principal" });
+    const menu = await screen.findByRole("navigation", { name: "Menu principal" });
+    const finance = within(within(menu).getByRole("group", { name: "Financeiro" }));
+    expect(finance.getByRole("button", { name: "Contas a receber" })).toBeVisible();
     expect(within(menu).getAllByRole("group").map(group => group.getAttribute("aria-label")))
       .toEqual(["Rotina", "Financeiro", "Cadastros", "Administração"]);
-    expect(within(screen.getByRole("group", { name: "Rotina" })).getAllByRole("button").map(button => button.textContent))
+    expect(within(within(menu).getByRole("group", { name: "Rotina" })).getAllByRole("button").map(button => button.textContent))
       .toEqual(["Dashboard", "Agenda", "Pacientes", "Atendimento", "Disponibilidade"]);
     expect(within(menu).getByRole("button", { name: "Dashboard" })).toHaveAttribute("aria-current", "page");
-    expect(screen.getByRole("button", { name: "Contas a pagar" })).toBeVisible();
-    expect(screen.getByRole("button", { name: "Repasses" })).toBeVisible();
-    expect(screen.getByRole("button", { name: "Categorias de despesa" })).toBeVisible();
+    expect(finance.getByRole("button", { name: "Contas a pagar" })).toBeVisible();
+    expect(finance.getByRole("button", { name: "Repasses" })).toBeVisible();
+    expect(finance.getByRole("button", { name: "Categorias de despesa" })).toBeVisible();
 
-    fireEvent.click(screen.getByRole("button", { name: "Contas a receber" }));
+    fireEvent.click(finance.getByRole("button", { name: "Contas a receber" }));
     expect((await screen.findAllByRole("heading", { name: "Contas a receber" })).length).toBeGreaterThan(0);
     fireEvent.click(screen.getAllByRole("button", { name: "Repasses" })[1]);
     expect(await screen.findByRole("heading", { name: "Repasses aos profissionais" })).toBeVisible();
-    fireEvent.click(screen.getAllByRole("button", { name: "Contas a pagar" })[0]);
+    fireEvent.click(finance.getByRole("button", { name: "Contas a pagar" }));
     expect(await screen.findByRole("heading", { name: "Despesas" })).toBeVisible();
   });
 
   it("combines and clears the payable category and status filters", async () => {
-    seedSession({ permissions: [Permissions.FinancePayablesView, Permissions.FinanceCategoriesView] });
+    seedSession({ permissions: ["screen.financeiro-pagar", Permissions.FinancePayablesView, Permissions.FinanceCategoriesView] });
     mockFinancialQueries();
     expenseCategoriesList.mockResolvedValue({
       items: [{ id: "rent", name: "Aluguel" }], page: 1, pageSize: 100, total: 1,
     });
     renderWithProviders(<CrmWorkspace />);
-    const menu = await screen.findByRole("navigation", { name: "Menu principal" });
-    fireEvent.click(within(menu).getByRole("button", { name: "Contas a pagar" }));
-    await screen.findByRole("option", { name: "Aluguel" });
+    await screen.findByText("Aluguel", { selector: "option" });
     const category = screen.getByRole("combobox", { name: "Categoria" });
     const status = screen.getByRole("combobox", { name: "Status" });
     fireEvent.change(category, { target: { value: "rent" } });
@@ -516,10 +515,12 @@ describe("CrmWorkspace", () => {
 
     renderWithProviders(<CrmWorkspace />);
 
-    expect(await screen.findByRole("button", { name: "Contas a receber" })).toBeVisible();
-    expect(screen.getByRole("button", { name: "Contas a pagar" })).toBeVisible();
-    expect(screen.getByRole("button", { name: "Categorias de despesa" })).toBeVisible();
-    expect(screen.queryByRole("button", { name: "Repasses" })).not.toBeInTheDocument();
+    const menu = await screen.findByRole("navigation", { name: "Menu principal" });
+    const finance = within(within(menu).getByRole("group", { name: "Financeiro" }));
+    expect(finance.getByRole("button", { name: "Contas a receber" })).toBeVisible();
+    expect(finance.getByRole("button", { name: "Contas a pagar" })).toBeVisible();
+    expect(finance.getByRole("button", { name: "Categorias de despesa" })).toBeVisible();
+    expect(finance.queryByRole("button", { name: "Repasses" })).not.toBeInTheDocument();
   });
 
   it("gates finance screens for a doctor with a partial permission set", async () => {

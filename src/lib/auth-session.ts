@@ -10,12 +10,7 @@ function parseStoredSession(value: string | null): AuthSession | null {
   }
 
   try {
-    const session = JSON.parse(value) as AuthSession;
-    if (session.expiresAt && Date.parse(session.expiresAt) <= Date.now()) {
-      localStorage.removeItem(STORAGE_KEY);
-      return null;
-    }
-    return session;
+    return JSON.parse(value) as AuthSession;
   } catch {
     return null;
   }
@@ -103,22 +98,26 @@ async function refreshAuthSession(session: AuthSession) {
     }),
   });
 
-  if (!response.ok) {
+  const refreshedSession = response.ok
+    ? createAuthSession((await response.json()) as AuthResponse)
+    : null;
+
+  if (readAuthSession()?.refreshToken !== session.refreshToken) {
+    throw new Error("A sessão mudou durante a renovação.");
+  }
+  if (response.status === 400 || response.status === 401) {
     clearAuthSession();
     return null;
   }
-
-  const payload = (await response.json()) as AuthResponse;
-  const refreshedSession = createAuthSession(payload);
-
   if (!refreshedSession) {
-    clearAuthSession();
-    return null;
+    throw new Error("Falha ao renovar a sessão. Tente novamente.");
   }
 
   persistAuthSession(refreshedSession);
   return refreshedSession;
 }
+
+const pendingRefresh = new Map<string, Promise<AuthSession | null>>();
 
 export async function getValidAccessToken() {
   const session = readAuthSession();
@@ -132,7 +131,26 @@ export async function getValidAccessToken() {
     return session.accessToken;
   }
 
-  const refreshedSession = await refreshAuthSession(session);
+  let pending = pendingRefresh.get(session.refreshToken);
+  if (!pending) {
+    const renew = async () => {
+      const current = readAuthSession();
+      if (!current) return null;
+      if (current.refreshToken !== session.refreshToken) {
+        if (current.userId !== session.userId || current.email !== session.email ||
+            current.clinicId !== session.clinicId) {
+          throw new Error("A sessão mudou durante a renovação.");
+        }
+        if (Date.parse(current.expiresAt) > Date.now()) return current;
+      }
+      return refreshAuthSession(current);
+    };
+    pending = (navigator.locks
+      ? navigator.locks.request(STORAGE_KEY, renew)
+      : renew()).finally(() => pendingRefresh.delete(session.refreshToken));
+    pendingRefresh.set(session.refreshToken, pending);
+  }
+  const refreshedSession = await pending;
   return refreshedSession?.accessToken;
 }
 
