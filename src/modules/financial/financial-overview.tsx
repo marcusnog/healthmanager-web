@@ -225,6 +225,9 @@ export function FinancialOverview({
   const requestedTab = hasView(initialTab) ? initialTab : visibleTabs[0]?.key ?? "receivables";
   const [activeTab, setActiveTab] = useState<Tab>(requestedTab);
   const [settlementView, setSettlementView] = useState<"professionals" | "commissions">("professionals");
+  const [deleteReceivable, setDeleteReceivable] = useState<ReceivableResponse | null>(null);
+  const [adminPassword, setAdminPassword] = useState("");
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [showPayments, setShowPayments] = useState(false);
   const [showReceivableRegister, setShowReceivableRegister] = useState(false);
   const [showExpenseForm, setShowExpenseForm] = useState(false);
@@ -296,6 +299,12 @@ export function FinancialOverview({
     queryClient.invalidateQueries({ queryKey: ["dashboard-summary"] }),
     queryClient.invalidateQueries({ queryKey: ["payment-intents"] }),
   ]);
+
+  const deleteReceivableMutation = useMutation({
+    mutationFn: ({ id, password }: { id: string; password: string }) => DefaultService.receivablesDelete(id, { adminPassword: password }),
+    onSuccess: async () => { setDeleteReceivable(null); setAdminPassword(""); setFeedback("Conta excluída."); await invalidateFinancial(); },
+    onError: (error) => setDeleteError(apiErrorMessage(error, "Não foi possível excluir a conta.")),
+  });
 
   const deletePaymentMutation = useMutation({
     mutationFn: (id: string) => DefaultService.paymentsDelete(id),
@@ -823,6 +832,17 @@ export function FinancialOverview({
       ) : null}
 
       {/* Tab content: Receivables */}
+      {deleteReceivable ? (
+        <Modal title="Excluir conta a receber" onClose={() => { setDeleteReceivable(null); setAdminPassword(""); setDeleteError(null); }}>
+          <form onSubmit={(event) => { event.preventDefault(); if (deleteReceivable.id) deleteReceivableMutation.mutate({ id: deleteReceivable.id, password: adminPassword }); }}>
+            <p>Excluir a conta de {deleteReceivable.patientName ?? "paciente não informado"} no valor de {formatCurrency(deleteReceivable.originalAmount ?? 0)}? A conta e seus pagamentos serão removidos da tela e dos relatórios. Esta ação não realiza estorno bancário.</p>
+            <Field label="Senha do administrador" error={deleteError ?? undefined}>
+              <input className="input-field" type="password" autoComplete="current-password" value={adminPassword} onChange={(event) => setAdminPassword(event.target.value)} required />
+            </Field>
+            <button className="btn btn-danger" type="submit" disabled={deleteReceivableMutation.isPending}>{deleteReceivableMutation.isPending ? "Excluindo..." : "Confirmar exclusão"}</button>
+          </form>
+        </Modal>
+      ) : null}
       {activeTab === "receivables" ? (
         <section className="panel rounded-lg p-5 md:p-6">
           <div className="section-heading">
@@ -919,6 +939,7 @@ export function FinancialOverview({
                         <td>
                           <div className="toolbar-inline" style={{ gap: "0.25rem" }}>
                             <button className="btn btn-ghost btn-sm" onClick={() => { setFeedback(null); onPaymentReceivableIdChange(receivable.id); setShowPayments(true); }} type="button">Pagamentos</button>
+                            {canManageReceivables ? <button className="btn btn-ghost btn-sm" onClick={() => { setDeleteError(null); setDeleteReceivable(receivable); }} type="button">Excluir</button> : null}
                             {(receivable.status === "Pending" || receivable.status === "Partial") && canManageReceivables ? (
                               <>
                                 <button className="btn btn-ghost btn-sm" onClick={() => startQuickPayment(receivable)} type="button">Registrar pagamento</button>

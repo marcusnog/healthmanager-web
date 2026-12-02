@@ -32,6 +32,7 @@ import type { CreatePatientRequest } from '../models/CreatePatientRequest';
 import type { CreatePaymentIntentRequest } from '../models/CreatePaymentIntentRequest';
 import type { CreatePaymentRequest } from '../models/CreatePaymentRequest';
 import type { DashboardSummaryResponse } from '../models/DashboardSummaryResponse';
+import type { DeleteReceivableRequest } from '../models/DeleteReceivableRequest';
 import type { DoctorResponse } from '../models/DoctorResponse';
 import type { LoginRequest } from '../models/LoginRequest';
 import type { ManagedUserResponse } from '../models/ManagedUserResponse';
@@ -89,6 +90,29 @@ import type { CancelablePromise } from '../core/CancelablePromise';
 import { OpenAPI } from '../core/OpenAPI';
 import { request as __request } from '../core/request';
 export class DefaultService {
+    /**
+     * @param id
+     * @param requestBody
+     * @returns void
+     * @throws ApiError
+     */
+    public static receivablesDelete(
+        id: string,
+        requestBody: DeleteReceivableRequest,
+    ): CancelablePromise<void> {
+        return __request(OpenAPI, {
+            method: 'POST',
+            url: '/financial/receivables/{id}/delete',
+            path: {
+                'id': id,
+            },
+            body: requestBody,
+            mediaType: 'application/json',
+            errors: {
+                429: `Muitas tentativas de confirmação`,
+            },
+        });
+    }
     /**
      * Soft delete an unsettled payment and recalculate the receivable balance. Requires FinanceReceivablesManage. Does not refund a gateway charge.
      * @param id

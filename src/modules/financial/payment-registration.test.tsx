@@ -95,6 +95,26 @@ it("hides payment deletion for read-only finance users", () => {
   expect(screen.queryByRole("button", { name: "Excluir pagamento" })).not.toBeInTheDocument();
 });
 
+it("confirma a exclusão da conta com senha e apresenta erros", async () => {
+  const remove = vi.spyOn(DefaultService, "receivablesDelete")
+    .mockRejectedValueOnce({ body: { detail: "Senha de administrador inválida." } })
+    .mockResolvedValueOnce(undefined);
+  renderOverview([], undefined, [{ id: "receivable-1", patientName: "Paciente Teste", originalAmount: 60, status: "Pending" }]);
+  fireEvent.click(screen.getByRole("button", { name: "Excluir" }));
+  expect(screen.getByText(/Excluir a conta de Paciente Teste/)).toBeVisible();
+  fireEvent.change(screen.getByLabelText("Senha do administrador"), { target: { value: "senha" } });
+  fireEvent.click(screen.getByRole("button", { name: "Confirmar exclusão" }));
+  expect(await screen.findByText("Senha de administrador inválida.")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Confirmar exclusão" }));
+  expect(await screen.findByText("Conta excluída.")).toBeVisible();
+  expect(remove).toHaveBeenCalledWith("receivable-1", { adminPassword: "senha" });
+});
+
+it("oculta exclusão da conta para quem só pode consultar", () => {
+  renderOverview([], [Permissions.FinanceReceivablesView], [{ id: "receivable-1", status: "Pending" }]);
+  expect(screen.queryByRole("button", { name: "Excluir" })).not.toBeInTheDocument();
+});
+
 
 it("opens commissions inside settlements and preserves professional settlements", async () => {
   vi.spyOn(DefaultService, "usersList").mockResolvedValue([]);

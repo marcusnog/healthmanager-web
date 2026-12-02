@@ -44,6 +44,7 @@ export type { CreatePatientRequest } from './models/CreatePatientRequest';
 export type { CreatePaymentIntentRequest } from './models/CreatePaymentIntentRequest';
 export { CreatePaymentRequest } from './models/CreatePaymentRequest';
 export type { DashboardSummaryResponse } from './models/DashboardSummaryResponse';
+export type { DeleteReceivableRequest } from './models/DeleteReceivableRequest';
 export type { DoctorResponse } from './models/DoctorResponse';
 export type { EvidenceDocument } from './models/EvidenceDocument';
 export type { EvidenceHit } from './models/EvidenceHit';

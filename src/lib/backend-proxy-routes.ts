@@ -34,6 +34,7 @@ const frontendRoutes = {
   "/financial/payments/{id}": "DELETE",
   "/financial/professional-settlements": "GET POST",
   "/financial/receivables": "GET",
+  "/financial/receivables/{id}/delete": "POST",
   "/financial/receivables/manual": "POST",
   "/financial/summary": "GET",
   "/health-insurances": "GET POST",
