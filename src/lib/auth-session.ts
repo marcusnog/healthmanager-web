@@ -145,7 +145,7 @@ export async function getValidAccessToken() {
       }
       return refreshAuthSession(current);
     };
-    pending = (navigator.locks
+    pending = Promise.resolve(navigator.locks
       ? navigator.locks.request(STORAGE_KEY, renew)
       : renew()).finally(() => pendingRefresh.delete(session.refreshToken));
     pendingRefresh.set(session.refreshToken, pending);
