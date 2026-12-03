@@ -98,7 +98,7 @@ function ReportBrowser({ directory, clinic }: { directory: ReportDirectory; clin
     queryFn: () => ReportsService.reportsRun(id, start, end), enabled: currentBalance || valid });
   const rows = result.data?.rows;
   const showDoctor = id === "novos-agendamentos";
-  const labelHeader = showDoctor ? "Paciente / data do sinal" : "Grupo";
+  const labelHeader = showDoctor ? "Paciente / data de criação" : "Grupo";
   const doctorCell = (row: ReportRow) => row.label === "Total" ? "" : row.doctorName?.trim() || "Não informado";
   const [exportError, setExportError] = useState("");
   const [exporting, setExporting] = useState(false);

@@ -7,10 +7,10 @@ vi.mock("@/lib/auth-session", () => ({ readAuthSession: () => ({ clinicId: "clin
 vi.mock("@/services/api", () => ({}));
 vi.mock("./evidence-search", () => ({ EvidenceSearch: () => null }));
 vi.mock("@/generated", () => ({ ReportsService: {
-  reportsDirectory: vi.fn().mockResolvedValue({ today: "2026-11-26", sources: [], reports: [{ id: "novos-agendamentos", group: "Agenda", title: "Novos agendamentos", purpose: "Reservas", calculation: "Sinais" }] }),
+  reportsDirectory: vi.fn().mockResolvedValue({ today: "2026-11-26", sources: [], reports: [{ id: "novos-agendamentos", group: "Agenda", title: "Novos agendamentos", purpose: "Agenda", calculation: "Consultas criadas no período" }] }),
   reportsRun: vi.fn().mockResolvedValue({ rows: [
-    { label: "Total", metrics: [{ label: "Pacientes", value: 1, unit: "numero" }, { label: "Reservas pagas", value: 60, unit: "brl" }] },
-    { label: "Maria · 26/11/2026", doctorName: "Dra. Ana", metrics: [{ label: "Pacientes", value: 1, unit: "numero" }, { label: "Reservas pagas", value: 60, unit: "brl" }] },
+    { label: "Total", metrics: [{ label: "Consultas criadas", value: 1, unit: "numero" }] },
+    { label: "Maria · 26/11/2026", doctorName: "Dra. Ana", metrics: [{ label: "Consultas criadas", value: 1, unit: "numero" }] },
   ] }),
 } }));
 
