@@ -16,9 +16,9 @@ vi.mock("@/generated", () => ({ ReportsService: {
 
 it("mostra o paciente e oferece exportação do relatório", async () => {
   renderWithProviders(<ReportsPanel />);
-  expect(await screen.findByText("Maria · 26/11/2026")).toBeVisible();
-  expect(screen.getByRole("columnheader", { name: "Médico" })).toBeVisible();
-  expect(screen.getByRole("cell", { name: "Dra. Ana" })).toBeVisible();
+  expect(await screen.findByText("Maria")).toBeVisible();
+  expect(screen.getByRole("heading", { name: /26\/11\/2026/ })).toBeVisible();
+  expect(screen.getByText("Dra. Ana")).toBeVisible();
   expect(screen.getByRole("button", { name: "Exportar PDF" })).toBeEnabled();
   expect(screen.getByRole("button", { name: "Exportar Excel" })).toBeEnabled();
 });

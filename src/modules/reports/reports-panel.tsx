@@ -81,6 +81,38 @@ function SourceEditor({ source, from, to, clinic }: { source: SourceDefinition; 
   </div>;
 }
 
+function AppointmentResults({ rows, start, end }: { rows: ReportRow[]; start: string; end: string }) {
+  const days = new Map<string, ReportRow[]>();
+  for (const row of rows.slice(1)) {
+    const match = row.label.match(/ · (\d{2}\/\d{2}\/\d{4})$/);
+    const day = match?.[1] ?? "Data não informada";
+    if (!days.has(day)) days.set(day, []);
+    days.get(day)!.push({ ...row, label: match ? row.label.slice(0, match.index) : row.label });
+  }
+  const date = (value: string) => value.split("-").reverse().join("/");
+  return <div className="mt-5 space-y-5">
+    <div className="flex flex-wrap items-end justify-between gap-4 rounded-xl border border-border bg-brand-soft p-5">
+      <div><p className="text-sm font-semibold text-brand-strong">Consultas criadas</p>
+        <p className="mt-1 text-4xl font-semibold tabular-nums tracking-tight">{rows[0]?.metrics[0]?.value?.toLocaleString("pt-BR") ?? 0}</p></div>
+      <div className="text-sm"><p className="text-muted">Período de criação</p>
+        <p className="font-medium tabular-nums">{date(start)} a {date(end)}</p></div>
+    </div>
+    {days.size === 0 ? <div role="status" className="rounded-xl border border-dashed border-border px-4 py-8 text-center">
+      <p className="font-semibold">Nenhuma consulta criada neste período</p>
+      <p className="mt-1 text-sm text-muted">Altere as datas acima para consultar outro período.</p>
+    </div> : <div><h3 className="mb-3 text-base font-semibold">Consultas por data de criação</h3>
+      <div className="overflow-hidden rounded-xl border border-border">{Array.from(days, ([day, visits]) => <section key={day}>
+        <h4 className="flex items-center justify-between gap-2 border-b border-border bg-slate-50 px-4 py-2 text-sm font-semibold">
+          {day}<span className="text-xs font-medium text-muted">{visits.length} {visits.length === 1 ? "consulta" : "consultas"}</span></h4>
+        <ul className="divide-y divide-border">{visits.map((row, index) => <li key={index} className="grid gap-1 px-4 py-3 text-sm sm:grid-cols-[3fr_2fr] sm:gap-4">
+          <span className="min-w-0 break-words font-medium">{row.label}</span>
+          <span className="min-w-0 break-words"><span className="text-muted">Médico · </span>{row.doctorName?.trim() || "Não informado"}</span>
+        </li>)}</ul>
+      </section>)}</div>
+    </div>}
+  </div>;
+}
+
 function ReportBrowser({ directory, clinic }: { directory: ReportDirectory; clinic: string }) {
   const [id, setId] = useState(directory.reports[0].id);
   const [from, setFrom] = useState(directory.today.slice(0, 7) + "-01");
@@ -152,12 +184,13 @@ function ReportBrowser({ directory, clinic }: { directory: ReportDirectory; clin
       </div>
       {exportError && <p role="alert" className="field-error">{exportError}</p>}
       <p className="mt-1 text-slate-600">{report.purpose}</p>
-      <p className="my-4 max-w-4xl text-sm text-slate-600">{report.calculation}</p>
+      {showDoctor ? <details className="mt-2 text-sm text-muted"><summary className="w-fit cursor-pointer font-medium text-brand-strong">Como o relatório é calculado</summary><p className="mt-2 max-w-3xl">{report.calculation}</p></details> : <p className="my-4 max-w-4xl text-sm text-slate-600">{report.calculation}</p>}
       {(valid || currentBalance) && <>
         {result.isPending && <p role="status">Calculando relatório…</p>}
         {result.isError && <p role="alert">Falha ao consultar o relatório. <button type="button" className="btn btn-ghost" onClick={() => result.refetch()}>Tentar novamente</button></p>}
-        {rows?.length === 0 && <p role="status">Nenhum registro encontrado para este cálculo.</p>}
-        {!!rows?.length && <div className="overflow-x-auto" tabIndex={0} aria-label="Resultados do relatório">
+        {showDoctor && rows && !result.isError && <AppointmentResults rows={rows} start={start} end={end} />}
+        {!showDoctor && rows?.length === 0 && <p role="status">Nenhum registro encontrado para este cálculo.</p>}
+        {!showDoctor && !!rows?.length && <div className="overflow-x-auto" tabIndex={0} aria-label="Resultados do relatório">
           <table className="w-full text-left text-sm"><caption className="sr-only">{report.title}</caption>
             <thead className="border-y border-slate-200 bg-slate-50"><tr><th scope="col" className="p-3">{labelHeader}</th>{showDoctor && <th scope="col" className="p-3">Médico</th>}{rows[0].metrics.map(m => <th scope="col" key={m.label} className="p-3 text-right">{m.label}</th>)}</tr></thead>
             <tbody>{rows.map((row, index) => <tr key={index} className="border-b border-slate-200"><th scope="row" className="p-3 font-medium">{row.label}</th>{showDoctor && <td className="p-3">{doctorCell(row)}</td>}{row.metrics.map(m => <td key={m.label} className="whitespace-nowrap p-3 text-right tabular-nums">{metricText(m)}</td>)}</tr>)}</tbody>
