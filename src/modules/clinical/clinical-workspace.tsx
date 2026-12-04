@@ -5,14 +5,13 @@ import { PrescriptionContentField } from "./prescription-content-field";
 import { useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { DefaultService } from "@/services/api";
+import { DefaultService, patientsDocumentsDownload } from "@/services/api";
 import type { AppointmentResponse, ClinicalCatalogResponse, ClinicalEntryResponse, ClinicalField, CreateClinicalEntryRequest } from "@/generated";
 import { ClinicalValuesSummary } from "./clinical-values";
 import { ClinicalRecordModal } from "@/modules/scheduling/clinical-record-modal";
 import { Modal } from "@/components/ui/modal";
 import { apiErrorMessage } from "@/lib/api-error";
-import { getValidAccessToken } from "@/lib/auth-session";
-import { OpenAPI } from "@/generated/core/OpenAPI";
+import { triggerBrowserDownload } from "@/lib/formatters";
 
 export const clinicalEntryLabels: Record<string, string> = { Document: "Receituário e documentos", ExamOrder: "Solicitação de exames", ExamResult: "Resultados de exames", Anamnesis: "Anamnese", Questionnaire: "Questionários", Nutrition: "Planejamento alimentar", Summary: "Resumo clínico" };
 const summaryFields: ClinicalField[] = ["Diagnósticos", "Antecedentes", "Medicamentos em uso", "Alergias", "Observações"].map(label => ({ label, type: "Text" }));
@@ -126,7 +125,14 @@ function ClinicalAttachments({ patientId, onClose }: { patientId: string; onClos
   const documents = useQuery({ queryKey: ["patient-documents", patientId], queryFn: () => DefaultService.patientsDocumentsList(patientId) });
   const upload = useMutation({ mutationFn: () => DefaultService.patientsDocumentsUpload(patientId, { file: file! }), onSuccess: async () => { setFile(null); await client.invalidateQueries({ queryKey: ["patient-documents", patientId] }); } });
   async function download(id: string, name: string) {
-    try { setError(""); const token = await getValidAccessToken(); const response = await fetch(`${OpenAPI.BASE}/patients/${patientId}/documents/${id}/download`, { headers: { Authorization: `Bearer ${token}` } }); if (!response.ok) throw new Error("Não foi possível baixar o arquivo."); const url = URL.createObjectURL(await response.blob()); const link = window.document.createElement("a"); link.href = url; link.download = name; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); } catch (cause) { setError(apiErrorMessage(cause, "Falha no download.")); }
+    try {
+      setError("");
+      triggerBrowserDownload(await patientsDocumentsDownload(patientId, id), name);
+    } catch (cause) {
+      setError(cause instanceof Error && "status" in cause && cause.status === 404
+        ? "Arquivo ou documento não encontrado. Verifique o armazenamento da clínica."
+        : apiErrorMessage(cause, "Falha no download."));
+    }
   }
   return <ClinicalPanel inline title="Imagens e documentos do paciente" size="lg" onClose={onClose}><form className="space-y-3" onSubmit={e => { e.preventDefault(); if (file) upload.mutate(); }}><label>Arquivo (até 10 MB)<input className="input-field" type="file" onChange={e => { const selected = e.target.files?.[0] ?? null; setError(selected && selected.size > 10 * 1024 * 1024 ? "O arquivo excede 10 MB." : ""); setFile(selected && selected.size <= 10 * 1024 * 1024 ? selected : null); }} /></label><button className="btn btn-primary" disabled={!file || upload.isPending}>{upload.isPending ? "Enviando…" : "Enviar arquivo"}</button></form>{(error || upload.error || documents.error) && <p role="alert" className="mt-3">{error || apiErrorMessage(upload.error ?? documents.error, "Não foi possível acessar os arquivos.")}</p>}<div className="space-y-3 mt-5">{documents.isLoading && <p>Carregando…</p>}{documents.data?.map(item => <div className="flex justify-between gap-3 border-t border-[var(--border)] pt-3" key={item.id}><span>{item.fileName}</span><button className="btn btn-ghost btn-sm" onClick={() => download(item.id!, item.fileName ?? "documento")}>Baixar</button></div>)}{documents.data?.length === 0 && <p>Nenhum arquivo anexado.</p>}</div></ClinicalPanel>;
 }

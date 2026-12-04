@@ -47,7 +47,7 @@ async function apiFetch(
 
   if (!response.ok) {
     const body = await response.text().catch(() => "");
-    throw new Error(body || `Erro ${response.status}`);
+    throw Object.assign(new Error(body || `Erro ${response.status}`), { status: response.status });
   }
 
   return response;

@@ -26,13 +26,18 @@ export function PatientSearch({ patients, value, selectedName, inlineResults, on
   const term = value ? "" : search?.trim() ?? "";
   const [debounced, setDebounced] = useState("");
   useEffect(() => {
-    const timer = window.setTimeout(() => setDebounced(term), 250);
+    const timer = window.setTimeout(() => setDebounced(term), 150);
     return () => window.clearTimeout(timer);
   }, [term]);
   const query = useInfiniteQuery({
     queryKey: ["patients-list", "suggestions", debounced],
     initialPageParam: 1,
-    queryFn: ({ pageParam }) => DefaultService.patientsList(pageParam, PAGE_SIZE, debounced, "name", "asc"),
+    queryFn: async ({ pageParam, signal }) => {
+      const request = DefaultService.patientsList(pageParam, PAGE_SIZE, debounced, "name", "asc");
+      const cancel = () => request.cancel();
+      signal.addEventListener("abort", cancel);
+      try { return await request; } finally { signal.removeEventListener("abort", cancel); }
+    },
     getNextPageParam: (lastPage, _, page) => page * PAGE_SIZE < (lastPage.total ?? 0) ? page + 1 : undefined,
     enabled: open && term.length > 0 && term === debounced,
   });

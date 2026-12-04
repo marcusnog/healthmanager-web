@@ -139,7 +139,7 @@ describe("PatientList", () => {
     );
 
     expect(URL.createObjectURL).toHaveBeenCalledTimes(1);
-    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:healthmanager");
+    await waitFor(() => expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:healthmanager"), { timeout: 2500 });
     expect(anchorClickSpy).toHaveBeenCalledTimes(1);
     expect(
       await screen.findByText("Download iniciado para laudo.pdf."),

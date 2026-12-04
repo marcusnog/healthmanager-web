@@ -761,8 +761,10 @@ function PatientDocumentsPanel({
         `Download iniciado para ${patientDocument.fileName ?? "o documento"}.`,
       );
     },
-    onError: () => {
-      setFeedback("Nao foi possivel baixar o documento agora.");
+    onError: (error) => {
+      setFeedback("status" in error && error.status === 404
+        ? "Arquivo ou documento não encontrado. Verifique o armazenamento da clínica."
+        : "Nao foi possivel baixar o documento agora.");
     },
     onSettled: () => {
       setDownloadingDocumentId(null);
