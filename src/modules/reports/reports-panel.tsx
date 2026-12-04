@@ -130,7 +130,7 @@ function ReportBrowser({ directory, clinic }: { directory: ReportDirectory; clin
     queryFn: () => ReportsService.reportsRun(id, start, end), enabled: currentBalance || valid });
   const rows = result.data?.rows;
   const showDoctor = id === "novos-agendamentos";
-  const labelHeader = showDoctor ? "Paciente / data de criação" : "Grupo";
+  const labelHeader = showDoctor ? "Paciente / data de criação" : id === "sinais-reserva-60" ? "Paciente / data de recebimento" : "Grupo";
   const doctorCell = (row: ReportRow) => row.label === "Total" ? "" : row.doctorName?.trim() || "Não informado";
   const [exportError, setExportError] = useState("");
   const [exporting, setExporting] = useState(false);
@@ -173,6 +173,10 @@ function ReportBrowser({ directory, clinic }: { directory: ReportDirectory; clin
       <label className="field-label">De<input className="field-input mt-1" type="date" disabled={currentBalance} value={start} onChange={e => setFrom(e.target.value)} /></label>
       <label className="field-label">Até<input className="field-input mt-1" type="date" disabled={currentBalance} value={end} onChange={e => setTo(e.target.value)} /></label>
     </div>
+    {(id === "novos-agendamentos" || id === "sinais-reserva-60") && directory.reports.some(r => r.id === "sinais-reserva-60") &&
+      <label className="flex items-center gap-2"><input type="checkbox" checked={id === "sinais-reserva-60"}
+        onChange={e => select(e.target.checked ? "sinais-reserva-60" : "novos-agendamentos")} />
+        Somente sinais de R$ 60,00 recebidos no período</label>}
     {!currentBalance && !valid && <p role="alert" className="field-error">Selecione um período válido de até 366 dias.</p>}
     <section className="panel min-w-0 p-5" aria-labelledby="report-title">
       <div className="flex flex-wrap items-center justify-between gap-3">
