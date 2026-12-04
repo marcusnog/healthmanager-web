@@ -32,6 +32,7 @@ export { ClinicalRecordResponse } from './models/ClinicalRecordResponse';
 export { CommissionRule } from './models/CommissionRule';
 export type { CommissionSettings } from './models/CommissionSettings';
 export type { CreateAddendumRequest } from './models/CreateAddendumRequest';
+export { BookingPayment } from './models/BookingPayment';
 export type { CreateAppointmentRequest } from './models/CreateAppointmentRequest';
 export type { CreateClinicalEntryRequest } from './models/CreateClinicalEntryRequest';
 export type { CreateClinicalRecordRequest } from './models/CreateClinicalRecordRequest';

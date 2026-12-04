@@ -347,6 +347,23 @@ describe("AppointmentBoard", () => {
     expect(appointmentsCreate).toHaveBeenCalledTimes(2);
   });
 
+  it("registra a confirmação e o restante na mesma consulta", async () => {
+    appointmentsCreate.mockResolvedValueOnce({});
+    renderWithProviders(<AppointmentBoard {...baseProps} appointments={[]} canRegisterPayments />);
+    fireEvent.click(screen.getByRole("button", { name: "Agendar consulta" }));
+    const form = within(screen.getByRole("dialog"));
+    fireEvent.change(form.getByLabelText("Valor", { exact: true }), { target: { value: "180" } });
+    fireEvent.click(form.getByRole("button", { name: "Adicionar pagamento" }));
+    fireEvent.change(form.getByLabelText("Finalidade"), { target: { value: "deposit" } });
+    fireEvent.click(form.getByRole("button", { name: "Adicionar pagamento" }));
+    fireEvent.change(form.getAllByLabelText("Forma de pagamento")[1], { target: { value: "CreditCard" } });
+    fireEvent.click(form.getByRole("button", { name: "Salvar consulta" }));
+    await waitFor(() => expect(appointmentsCreate).toHaveBeenCalledWith(expect.objectContaining({ payments: [
+      { amount: 60, paymentMethod: "Pix", isReservationDeposit: true },
+      { amount: 120, paymentMethod: "CreditCard" },
+    ] })));
+  });
+
   it("uses individual scheduling without a group option", async () => {
     appointmentsCreate.mockResolvedValueOnce({});
     renderWithProviders(<AppointmentBoard {...baseProps} appointments={[]} />);

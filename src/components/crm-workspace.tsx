@@ -502,6 +502,7 @@ export function CrmWorkspace() {
   };
   const doctorsData = doctorsQuery.data ?? { items: [], page: 1, pageSize: 10, total: 0 };
   const appointmentBoardProps = {
+    canRegisterPayments: session?.permissions?.includes(Permissions.FinanceReceivablesManage),
     canWriteClinicalRecord: isDoctor || session?.role === "Admin",
     canFinalizeClinicalRecord: isDoctor,
     appointmentDate,

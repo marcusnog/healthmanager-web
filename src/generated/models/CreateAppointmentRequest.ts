@@ -2,6 +2,7 @@
 /* istanbul ignore file */
 /* tslint:disable */
 /* eslint-disable */
+import type { BookingPayment } from './BookingPayment';
 export type CreateAppointmentRequest = {
     patientId: string;
     doctorId: string;
@@ -10,5 +11,6 @@ export type CreateAppointmentRequest = {
     notes?: string;
     appointmentTypeId: string;
     amount?: number;
+    payments?: Array<BookingPayment>;
 };
 

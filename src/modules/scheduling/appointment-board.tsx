@@ -13,6 +13,7 @@ import { Modal } from "@/components/ui/modal";
 import { Field } from "@/components/ui/field";
 import { cn } from "@/lib/cn";
 import { apiErrorMessage } from "@/lib/api-error";
+import { BookingPayment } from "@/generated/models/BookingPayment";
 import type {
   AppointmentResponse,
   AppointmentTypeResponse,
@@ -132,6 +133,7 @@ export function AppointmentBoard({
   patients,
   doctors,
   appointmentTypes = [],
+  canRegisterPayments = false,
   canWriteClinicalRecord = false,
   canFinalizeClinicalRecord = canWriteClinicalRecord,
   appointmentDate,
@@ -155,6 +157,7 @@ export function AppointmentBoard({
   patients: PatientResponse[];
   doctors: DoctorResponse[];
   appointmentTypes?: AppointmentTypeResponse[];
+  canRegisterPayments?: boolean;
   canWriteClinicalRecord?: boolean;
   canFinalizeClinicalRecord?: boolean;
   appointmentDate: string;
@@ -237,6 +240,13 @@ export function AppointmentBoard({
     },
   });
 
+  const [bookingPayments, setBookingPayments] = useState<BookingPayment[]>([]);
+  const totalAmount = Number(useWatch({ control, name: "amount" })) || 0;
+  const receivedCents = bookingPayments.reduce((sum, payment) => sum + Math.round(payment.amount * 100), 0);
+  const remaining = (Math.round(totalAmount * 100) - receivedCents) / 100;
+  function updatePayment(index: number, changes: Partial<BookingPayment>) {
+    setBookingPayments(rows => rows.map((row, i) => i === index ? { ...row, ...changes } : row));
+  }
   const selectedPatientId = useWatch({ control, name: "patientId" });
 
   const createAppointment = useMutation({
@@ -249,6 +259,7 @@ export function AppointmentBoard({
         appointmentTypeId: values.appointmentTypeId,
         amount: values.amount,
         notes: values.notes || undefined,
+        payments: canRegisterPayments && bookingPayments.length ? bookingPayments : undefined,
       }),
     onSuccess: async () => {
       setFeedback("Consulta agendada com sucesso.");
@@ -263,6 +274,8 @@ export function AppointmentBoard({
       });
       setIsFormOpen(false);
       await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["appointment-receivables"] }),
+        queryClient.invalidateQueries({ queryKey: ["report-result"] }),
         queryClient.invalidateQueries({ queryKey: ["appointments"] }),
         queryClient.invalidateQueries({ queryKey: ["dashboard-summary"] }),
         queryClient.invalidateQueries({ queryKey: ["receivables"] }),
@@ -494,6 +507,27 @@ export function AppointmentBoard({
                 {...register("amount")}
               />
             </Field>
+            {canRegisterPayments && <fieldset className="md:col-span-2 grid gap-3">
+              <legend className="font-medium">Pagamentos recebidos</legend>
+              {bookingPayments.map((payment, index) => <div key={index} className="grid gap-2 rounded-lg border p-3 sm:grid-cols-2">
+                <Field label="Finalidade"><select className="input-field" value={payment.isReservationDeposit ? "deposit" : "regular"}
+                  onChange={e => updatePayment(index, e.target.value === "deposit" ? { isReservationDeposit: true, amount: 60 } : { isReservationDeposit: false })}>
+                  <option value="regular">Pagamento da consulta</option>
+                  <option value="deposit" disabled={totalAmount < 60 || bookingPayments.some((row, i) => i !== index && row.isReservationDeposit)}>Confirmação de consulta</option>
+                </select></Field>
+                <Field label="Valor recebido (R$)"><input className="input-field" type="number" step="0.01" min="0.01" required
+                  readOnly={payment.isReservationDeposit} value={payment.amount || ""} onChange={e => updatePayment(index, { amount: Number(e.target.value) })} /></Field>
+                <Field label="Forma de pagamento"><select className="input-field" value={payment.paymentMethod}
+                  onChange={e => updatePayment(index, { paymentMethod: e.target.value as BookingPayment.paymentMethod })}>
+                  <option value="Pix">Pix</option><option value="Cash">Dinheiro</option><option value="CreditCard">Cartão de crédito</option>
+                  <option value="DebitCard">Cartão de débito</option><option value="Insurance">Convênio</option>
+                </select></Field>
+                <button className="btn btn-ghost btn-sm" type="button" onClick={() => setBookingPayments(rows => rows.filter((_, i) => i !== index))}>Remover pagamento</button>
+              </div>)}
+              <button className="btn btn-ghost btn-sm" type="button" disabled={remaining <= 0}
+                onClick={() => setBookingPayments(rows => [...rows, { amount: remaining, paymentMethod: BookingPayment.paymentMethod.PIX }])}>Adicionar pagamento</button>
+              <span>{remaining < 0 ? "Os pagamentos excedem o valor da consulta." : `Saldo a receber: ${formatCurrency(remaining)}`}</span>
+            </fieldset>}
             <Field className="md:col-span-2" error={errors.notes?.message} label="Observacoes">
               <textarea className="input-field min-h-24" {...register("notes")} />
             </Field>
@@ -508,7 +542,7 @@ export function AppointmentBoard({
               </button>
               <button
                 className="btn btn-primary"
-                disabled={createAppointment.isPending}
+                disabled={createAppointment.isPending || (canRegisterPayments && remaining < 0)}
                 type="submit"
               >
                 {createAppointment.isPending ? "Salvando..." : "Salvar consulta"}
@@ -616,6 +650,7 @@ export function AppointmentBoard({
             className="btn btn-primary btn-sm"
             onClick={() => {
               setFeedback(null);
+              setBookingPayments([]);
               setIsFormOpen(true);
             }}
             type="button"
