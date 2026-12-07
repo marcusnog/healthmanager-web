@@ -1,4 +1,5 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithProviders } from "@/test/render";
 import { AtendimentoPanel } from "./atendimento-panel";
@@ -48,6 +49,21 @@ describe("AtendimentoPanel", () => {
     expect(api.whatsappMessageSend.mock.calls[0][1].clientRequestId).toBe(api.whatsappMessageSend.mock.calls[1][1].clientRequestId);
   });
 
+  it("sends on Enter and preserves line breaks typed with Shift+Enter", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<AtendimentoPanel />);
+    await select("Ana");
+    const composer = screen.getByRole("textbox", { name: "Mensagem" });
+    await user.type(composer, "Olá{Shift>}{Enter}{/Shift}Como posso ajudar?");
+    expect(composer).toHaveValue("Olá\nComo posso ajudar?");
+    expect(api.whatsappMessageSend).not.toHaveBeenCalled();
+    await user.keyboard("{Enter}");
+    expect(api.whatsappMessageSend).toHaveBeenCalledExactlyOnceWith("5511999998888", {
+      message: "Olá\nComo posso ajudar?",
+      clientRequestId: expect.any(String),
+    });
+  });
+
   it("shows delivery failures and paginates older messages", async () => {
     api.whatsappMessagesList.mockImplementation((_phone, page) => Promise.resolve({ items: [{ ...sent, id: String(page), message: page === 1 ? "Recente" : "Antiga", status: "Failed" }], total: 2, page, pageSize: 1 }));
     renderWithProviders(<AtendimentoPanel />);
@@ -62,7 +78,10 @@ describe("AtendimentoPanel", () => {
     api.whatsappConversationsList.mockResolvedValue({ items: [{ ...conversation("5511999998888", "Ana"), lastInboundAt: new Date(Date.now() - 90_000_000).toISOString() }], total: 1, page: 1, pageSize: 20 });
     renderWithProviders(<AtendimentoPanel />);
     await select("Ana");
-    fireEvent.change(screen.getByRole("textbox", { name: "Mensagem" }), { target: { value: "Olá" } });
+    const composer = screen.getByRole("textbox", { name: "Mensagem" });
+    fireEvent.change(composer, { target: { value: "Olá" } });
+    fireEvent.keyDown(composer, { key: "Enter" });
+    expect(api.whatsappMessageSend).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "Enviar mensagem" })).toBeDisabled();
     expect(screen.getByRole("status")).toHaveTextContent("Janela de resposta encerrada");
   });

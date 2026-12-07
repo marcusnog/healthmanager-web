@@ -61,7 +61,7 @@ export function AtendimentoPanel() {
 
   async function send(event: FormEvent) {
     event.preventDefault();
-    if (!phone || !message.trim() || inFlight.current.has(phone)) return;
+    if (!phone || !windowOpen || !message.trim() || inFlight.current.has(phone)) return;
     const recipient = phone;
     const draft = drafts[recipient];
     inFlight.current.add(recipient);
@@ -172,7 +172,21 @@ export function AtendimentoPanel() {
             {!windowOpen && <p className="mb-2 text-xs text-muted" role="status">Janela de resposta encerrada. Aguarde uma nova mensagem do paciente.</p>}
             {sendError && <p className="mb-2 text-xs text-danger" role="alert">{sendError}</p>}
             <div className="flex items-end gap-2">
-              <textarea className="input-field max-h-28 min-h-11 flex-1 resize-none py-2.5" rows={1} disabled={sending} value={message} onChange={(event) => setMessage(event.target.value)} maxLength={4096} placeholder="Digite uma mensagem" aria-label="Mensagem" />
+              <textarea
+                className="input-field max-h-28 min-h-11 flex-1 resize-none py-2.5"
+                rows={1}
+                disabled={sending}
+                value={message}
+                onChange={(event) => setMessage(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+                  event.preventDefault();
+                  if (!event.repeat) event.currentTarget.form?.requestSubmit();
+                }}
+                maxLength={4096}
+                placeholder="Digite uma mensagem"
+                aria-label="Mensagem"
+              />
               <button className="btn btn-primary h-11 w-11 shrink-0 rounded-full p-0" type="submit" disabled={sending || !message.trim() || !windowOpen} aria-label={sending ? "Enviando mensagem" : "Enviar mensagem"}><Icon name="send" className="h-5 w-5" /></button>
             </div>
           </form>
