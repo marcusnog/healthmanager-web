@@ -44,7 +44,13 @@ vi.mock("@/services/api", () => ({
     appointmentsList,
     receivablesList,
     doctorsList,
+    appointmentTypesList: async () => ({ items: [] }),
+    paymentsList: async () => ({ items: [] }),
+    paymentIntentList: async () => ({ items: [] }),
   },
+  healthInsurancesList: async () => ({ items: [] }),
+  specialtiesList: async () => ({ items: [] }),
+  availabilitiesList: async () => ({ items: [] }),
   expensesList,
   expenseCategoriesList,
   financialSummary,
@@ -93,16 +99,47 @@ describe("CrmWorkspace", () => {
   }
 
   beforeEach(() => {
-    dashboardSummary.mockReset();
-    patientsList.mockReset();
-    appointmentsList.mockReset();
-    receivablesList.mockReset();
-    doctorsList.mockReset();
+    dashboardSummary.mockReset().mockResolvedValue({});
+    patientsList.mockReset().mockResolvedValue({ items: [] });
+    appointmentsList.mockReset().mockResolvedValue({ items: [] });
+    receivablesList.mockReset().mockResolvedValue({ items: [] });
+    doctorsList.mockReset().mockResolvedValue({ items: [] });
     expensesList.mockReset();
     expenseCategoriesList.mockReset();
     financialSummary.mockReset();
     professionalSettlementsList.mockReset();
+    mockFinancialQueries();
     window.localStorage.clear();
+  });
+
+  it("shows a load failure with a retry while keeping the session signed in", async () => {
+    seedSession();
+    dashboardSummary.mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValue({ appointmentsToday: 21 });
+
+    renderWithProviders(<CrmWorkspace />);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Não foi possível carregar todos os dados");
+    expect(screen.queryByText("Consultas hoje")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Encerrar sessão" })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
+
+    expect(await screen.findByText("21")).toBeVisible();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("preserves the last dashboard figures after a failed refetch", async () => {
+    seedSession();
+    dashboardSummary.mockResolvedValueOnce({ appointmentsToday: 21 })
+      .mockRejectedValueOnce(new Error("offline"));
+
+    const { queryClient } = renderWithProviders(<CrmWorkspace />);
+    expect(await screen.findByText("21")).toBeVisible();
+
+    await queryClient.invalidateQueries({ queryKey: ["dashboard-summary"] });
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("última versão carregada");
+    expect(screen.getByText("21")).toBeVisible();
   });
 
   it("denies every screen for an explicit empty screen selection", () => {

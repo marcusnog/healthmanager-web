@@ -156,9 +156,9 @@ export async function getValidAccessToken() {
 
 export async function logoutAuthSession() {
   const session = readAuthSession();
+  clearAuthSession();
 
   if (!session) {
-    clearAuthSession();
     return;
   }
 
@@ -175,7 +175,5 @@ export async function logoutAuthSession() {
     });
   } catch {
     // Local logout should still clear browser state if the API is unavailable.
-  } finally {
-    clearAuthSession();
   }
 }

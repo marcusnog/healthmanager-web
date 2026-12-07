@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { getValidAccessToken, readAuthSession } from "./auth-session";
+import { createAuthSession, getValidAccessToken, logoutAuthSession, persistAuthSession, readAuthSession } from "./auth-session";
 
 const fetchMock = vi.fn();
 const renewed = {
@@ -43,4 +43,18 @@ it("encerra a sessão quando a API rejeita o refresh token", async () => {
   fetchMock.mockResolvedValue(new Response(null, { status: 400 }));
   expect(await getValidAccessToken()).toBeUndefined();
   expect(readAuthSession()).toBeNull();
+});
+
+it("preserva um novo login feito antes de o logout anterior responder", async () => {
+  let finishLogout!: (response: Response) => void;
+  fetchMock.mockReturnValue(new Promise<Response>((resolve) => { finishLogout = resolve; }));
+
+  const logout = logoutAuthSession();
+  expect(readAuthSession()).toBeNull();
+
+  persistAuthSession(createAuthSession(renewed)!);
+  finishLogout(new Response(null, { status: 204 }));
+  await logout;
+
+  expect(readAuthSession()?.refreshToken).toBe("new-refresh");
 });

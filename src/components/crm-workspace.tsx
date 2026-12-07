@@ -24,7 +24,6 @@ import { ClinicalCatalog } from "@/modules/clinical/clinical-catalog";
 import { UserManager } from "@/modules/users/user-manager";
 import { Avatar } from "@/components/ui/avatar";
 import { DefaultService, expensesList, expenseCategoriesList, financialSummary, healthInsurancesList, specialtiesList, availabilitiesList } from "@/services/api";
-import { ApiError } from "@/generated/core/ApiError";
 import type { SessionState, ClinicRole } from "@/types/app";
 import { Permissions } from "@/lib/permissions";
 
@@ -230,14 +229,6 @@ const DOCTOR_SECTION_TITLE: Record<string, { title: string; subtitle: string }> 
 const PATIENTS_PAGE_SIZE = 10;
 const APPOINTMENTS_PAGE_SIZE = 10;
 const RECEIVABLES_PAGE_SIZE = 5;
-async function guardedQuery<T>(fn: () => Promise<T>, fallback: T): Promise<T> {
-  try {
-    return await fn();
-  } catch (e) {
-    if (e instanceof ApiError && e.status === 401) throw e;
-    return fallback;
-  }
-}
 
 /* ─── Component ──────────────────────────────────────────────────── */
 
@@ -306,24 +297,22 @@ export function CrmWorkspace() {
 
   const authenticated = !!session;
   const canLoad = (...screens: string[]) => authenticated && (!session?.permissions?.some(p => p.startsWith("screen.")) || screens.some(screen => session.permissions.includes(`screen.${screen}`)));
+  const hasPermission = (permission: string) => session?.permissions?.includes(permission) ?? false;
 
   const isDoctor = session?.role === "Doctor";
   const patientsListQuery = useQuery({
     queryKey: ["patients-list", patientSearch, patientPage, patientSortBy, patientSortDirection, patientEmail, patientHealthInsurance],
-    queryFn: () => guardedQuery(() => DefaultService.patientsList(patientPage, PATIENTS_PAGE_SIZE, patientSearch || undefined, patientSortBy || undefined, patientSortDirection || undefined, patientEmail || undefined, patientHealthInsurance || undefined), { items: [], page: 1, pageSize: PATIENTS_PAGE_SIZE, total: 0 }),
-    placeholderData: { items: [], page: 1, pageSize: PATIENTS_PAGE_SIZE, total: 0 },
+    queryFn: () => DefaultService.patientsList(patientPage, PATIENTS_PAGE_SIZE, patientSearch || undefined, patientSortBy || undefined, patientSortDirection || undefined, patientEmail || undefined, patientHealthInsurance || undefined),
     enabled: canLoad("pacientes", "dashboard"),
   });
   const patientsCatalogQuery = useQuery({
     queryKey: ["patients-catalog"],
-    queryFn: () => guardedQuery(async () => { const r = await DefaultService.patientsList(1, 100, ""); return r.items ?? []; }, []),
-    placeholderData: [],
+    queryFn: async () => (await DefaultService.patientsList(1, 100, "")).items ?? [],
     enabled: canLoad("pacientes", "agenda", "dashboard", "financeiro"),
   });
   const doctorsQuery = useQuery({
     queryKey: ["doctors", doctorSearch, doctorPage],
-    queryFn: () => guardedQuery(() => DefaultService.doctorsList(doctorPage, 10, doctorSearch || undefined), { items: [], page: 1, pageSize: 10, total: 0 }),
-    placeholderData: { items: [], page: 1, pageSize: 10, total: 0 },
+    queryFn: () => DefaultService.doctorsList(doctorPage, 10, doctorSearch || undefined),
     enabled: canLoad("medicos", "agenda", "dashboard", "agenda-medicos", "especialidades", "financeiro-repasses"),
   });
   const currentDoctorId = !isDoctor || !session?.name
@@ -334,8 +323,7 @@ export function CrmWorkspace() {
 
   const summaryQuery = useQuery({
     queryKey: ["dashboard-summary", currentDoctorId],
-    queryFn: () => guardedQuery(() => DefaultService.dashboardSummary(currentDoctorId), { appointmentsToday: 0, cancelledToday: 0, confirmedToday: 0, monthlyRevenue: 0, noShowRate: 0, confirmationRate: 0 }),
-    placeholderData: { appointmentsToday: 0, cancelledToday: 0, confirmedToday: 0, monthlyRevenue: 0, noShowRate: 0, confirmationRate: 0 },
+    queryFn: () => DefaultService.dashboardSummary(currentDoctorId),
     enabled: canLoad("dashboard"),
   });
 
@@ -357,82 +345,70 @@ export function CrmWorkspace() {
 
   const paymentsQuery = useQuery({
     queryKey: ["payments", paymentPage, paymentReceivableId, paymentDateFrom, paymentDateTo, paymentDestinationBank],
-        queryFn: () => guardedQuery(() => DefaultService.paymentsList(paymentPage, 20, paymentReceivableId, paymentDateFrom, paymentDateTo, paymentDestinationBank), { items: [], page: 1, pageSize: 20, total: 0 }),
-    placeholderData: { items: [], page: 1, pageSize: 20, total: 0 },
-    enabled: canLoad("financeiro"),
+    queryFn: () => DefaultService.paymentsList(paymentPage, 20, paymentReceivableId, paymentDateFrom, paymentDateTo, paymentDestinationBank),
+    enabled: hasPermission(Permissions.FinanceReceivablesView) && canLoad("financeiro"),
   });
   const appointmentsQuery = useQuery({
     queryKey: ["appointments", appointmentViewMode, appointmentDate, appointmentPage, resolvedAppointmentDoctorId, appointmentStatus],
-    queryFn: () => guardedQuery(() => {
+    queryFn: () => {
       if (appointmentViewMode !== "day") {
         return DefaultService.appointmentsList(appointmentPage, 100, undefined, resolvedAppointmentDoctorId, appointmentStatus, appointmentDateFrom, appointmentDateTo);
       }
       return DefaultService.appointmentsList(appointmentPage, APPOINTMENTS_PAGE_SIZE, appointmentDate, resolvedAppointmentDoctorId, appointmentStatus);
-    }, { items: [], page: 1, pageSize: APPOINTMENTS_PAGE_SIZE, total: 0 }),
-    placeholderData: { items: [], page: 1, pageSize: APPOINTMENTS_PAGE_SIZE, total: 0 },
+    },
     enabled: canLoad("agenda", "dashboard"),
   });
   const receivablesQuery = useQuery({
     queryKey: ["receivables", receivablePage, receivableStatus, receivableDateFrom, receivableDateTo, receivablePatientName],
-    queryFn: () => guardedQuery(() => DefaultService.receivablesList(receivablePage, RECEIVABLES_PAGE_SIZE, receivableStatus, receivableDateFrom, receivableDateTo, receivablePatientName || undefined), { items: [], page: 1, pageSize: RECEIVABLES_PAGE_SIZE, total: 0 }),
-    placeholderData: { items: [], page: 1, pageSize: RECEIVABLES_PAGE_SIZE, total: 0 },
-    enabled: canLoad("financeiro"),
+    queryFn: () => DefaultService.receivablesList(receivablePage, RECEIVABLES_PAGE_SIZE, receivableStatus, receivableDateFrom, receivableDateTo, receivablePatientName || undefined),
+    enabled: hasPermission(Permissions.FinanceReceivablesView) && canLoad("financeiro"),
   });
 
   const expensesQuery = useQuery({
     queryKey: ["expenses", expensePage, expenseCategory, expenseStatus, expenseDateFrom, expenseDateTo],
-        queryFn: () => guardedQuery(() => expensesList(expensePage, 20, expenseCategory, expenseStatus, expenseDateFrom, expenseDateTo), { items: [], page: 1, pageSize: 20, total: 0 }),
-    placeholderData: { items: [], page: 1, pageSize: 20, total: 0 },
-    enabled: canLoad("financeiro-pagar"),
+    queryFn: () => expensesList(expensePage, 20, expenseCategory, expenseStatus, expenseDateFrom, expenseDateTo),
+    enabled: hasPermission(Permissions.FinancePayablesView) && canLoad("financeiro-pagar"),
   });
   const expenseCategoriesQuery = useQuery({
     queryKey: ["expense-categories"],
-    queryFn: () => guardedQuery(() => expenseCategoriesList(), { items: [], page: 1, pageSize: 100, total: 0 }),
-    placeholderData: { items: [], page: 1, pageSize: 100, total: 0 },
-    enabled: canLoad("categorias-despesa", "financeiro-pagar"),
+    queryFn: () => expenseCategoriesList(),
+    enabled: hasPermission(Permissions.FinanceCategoriesView) && canLoad("categorias-despesa", "financeiro-pagar"),
   });
   const appointmentReceivablesQuery = useQuery({
     queryKey: ["appointment-receivables", appointmentDateFrom, appointmentDateTo],
-    queryFn: () => guardedQuery(() => DefaultService.receivablesList(1, 100, undefined, appointmentDateFrom, appointmentDateTo), { items: [], page: 1, pageSize: 100, total: 0 }),
-    placeholderData: { items: [], page: 1, pageSize: 100, total: 0 },
-    enabled: canLoad("financeiro"),
+    queryFn: () => DefaultService.receivablesList(1, 100, undefined, appointmentDateFrom, appointmentDateTo),
+    enabled: hasPermission(Permissions.FinanceReceivablesView) && canLoad("financeiro"),
   });
   const appointmentTypesQuery = useQuery({
     queryKey: ["appointment-types"],
-    queryFn: () => guardedQuery(() => DefaultService.appointmentTypesList(1, 100), { items: [], page: 1, pageSize: 100, total: 0 }),
-    placeholderData: { items: [], page: 1, pageSize: 100, total: 0 },
+    queryFn: () => DefaultService.appointmentTypesList(1, 100),
     enabled: canLoad("tipos-consulta", "agenda", "dashboard"),
   });
 
   const healthInsQuery = useQuery({
     queryKey: ["healthInsurances", hiSearch, hiPage],
-    queryFn: () => guardedQuery(() => healthInsurancesList(hiPage, 20, hiSearch || undefined), { items: [], page: 1, pageSize: 20, total: 0 }),
-    placeholderData: { items: [], page: 1, pageSize: 20, total: 0 },
+    queryFn: () => healthInsurancesList(hiPage, 20, hiSearch || undefined),
     enabled: canLoad("convenios", "pacientes"),
   });
   const specialtiesQuery = useQuery({
     queryKey: ["specialties", specSearch, specPage],
-    queryFn: () => guardedQuery(() => specialtiesList(specPage, 20, specSearch || undefined), { items: [], page: 1, pageSize: 20, total: 0 }),
-    placeholderData: { items: [], page: 1, pageSize: 20, total: 0 },
+    queryFn: () => specialtiesList(specPage, 20, specSearch || undefined),
     enabled: canLoad("especialidades", "medicos"),
   });
   const availabilitiesQuery = useQuery({
     queryKey: ["availabilities", availPage, availDoctorId],
-    queryFn: () => guardedQuery(() => availabilitiesList(availPage, 50, availDoctorId), { items: [], page: 1, pageSize: 50, total: 0 }),
-    placeholderData: { items: [], page: 1, pageSize: 50, total: 0 },
+    queryFn: () => availabilitiesList(availPage, 50, availDoctorId),
     enabled: canLoad("agenda-medicos"),
   });
   const financialSummaryQuery = useQuery({
     queryKey: ["financial-summary", paymentDestinationBank],
-    queryFn: () => guardedQuery(() => financialSummary(paymentDestinationBank), { totalReceived: 0, totalExpenses: 0, balance: 0, grossReceived: 0, professionalLiability: 0, ownerReceivable: 0 }),
-    placeholderData: { totalReceived: 0, totalExpenses: 0, balance: 0, grossReceived: 0, professionalLiability: 0, ownerReceivable: 0 },
-    enabled: canLoad("financeiro"),
+    queryFn: () => financialSummary(paymentDestinationBank),
+    enabled: hasPermission(Permissions.FinanceSummaryView) && canLoad("financeiro"),
   });
 
   const paymentIntentsQuery = useQuery({
     queryKey: ["payment-intents", paymentIntentPage, paymentIntentStatus],
-    queryFn: () => guardedQuery(() => DefaultService.paymentIntentList(paymentIntentPage, 20, undefined, paymentIntentStatus), { items: [], page: 1, pageSize: 20, total: 0 }),
-    placeholderData: { items: [], page: 1, pageSize: 20, total: 0 },
+    queryFn: () => DefaultService.paymentIntentList(paymentIntentPage, 20, undefined, paymentIntentStatus),
     enabled: canLoad("financeiro"),
   });
 
@@ -477,7 +453,6 @@ export function CrmWorkspace() {
   function handlePaymentIntentStatusChange(value: string | undefined) { setPaymentIntentStatus(value); setPaymentIntentPage(1); }
 
   const today = useMemo(() => new Date().toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" }), []);
-  const summary = summaryQuery.data ?? { appointmentsToday: 0, cancelledToday: 0, confirmedToday: 0, monthlyRevenue: 0, noShowRate: 0, confirmationRate: 0 };
 
   const patientListProps = {
     canDeletePatient: session?.role === "Admin",
@@ -637,6 +612,28 @@ export function CrmWorkspace() {
     : SECTION_TITLE[resolvedActiveSection];
   const currentNav = NAV_FOR_ROLE(sessionRole, session.permissions);
 
+  const agendaQueries = [appointmentsQuery, doctorsQuery, patientsCatalogQuery, appointmentTypesQuery, appointmentReceivablesQuery];
+  const financialQueries = [financialSummaryQuery, receivablesQuery, paymentsQuery, patientsCatalogQuery, expensesQuery, expenseCategoriesQuery, paymentIntentsQuery];
+  const sectionQueries = {
+    dashboard: [summaryQuery, patientsListQuery, receivablesQuery, ...agendaQueries],
+    agenda: agendaQueries,
+    pacientes: [patientsListQuery, healthInsQuery],
+    financeiro: financialQueries,
+    "financeiro-pagar": financialQueries,
+    "financeiro-repasses": financialQueries,
+    "categorias-despesa": [expenseCategoriesQuery],
+    "tipos-consulta": [appointmentTypesQuery],
+    medicos: [doctorsQuery, specialtiesQuery],
+    convenios: [healthInsQuery],
+    especialidades: [specialtiesQuery, doctorsQuery],
+    "agenda-medicos": [availabilitiesQuery, doctorsQuery],
+  } satisfies Partial<Record<Section, readonly { isEnabled: boolean; isError: boolean }[]>>;
+  const activeQueries = resolvedActiveSection in sectionQueries
+    ? sectionQueries[resolvedActiveSection as keyof typeof sectionQueries].filter((query) => query.isEnabled)
+    : [];
+  const failedQueries = activeQueries.filter((query) => query.isError);
+  const missingData = failedQueries.some((query) => query.data === undefined);
+
   function renderSection() {
     if (!currentNav.length) return <p role="status">Nenhuma tela liberada. Solicite acesso ao administrador da clínica.</p>;
     switch (resolvedActiveSection) {
@@ -645,7 +642,7 @@ export function CrmWorkspace() {
       case "dashboard":
         return (
           <div className="dashboard-layout">
-            <SummaryCards data={summary} />
+            {summaryQuery.data && <SummaryCards data={summaryQuery.data} />}
             <div className="dashboard-grid-main">
               <AppointmentBoard {...appointmentBoardProps} />
               <DashboardRightRail
@@ -861,7 +858,15 @@ case "financeiro":
           </div>
         </header>
 
-          {renderSection()}
+          {failedQueries.length > 0 && (
+            <div className="mb-4 flex flex-wrap items-center gap-3" role="alert">
+              <p>{missingData ? "Não foi possível carregar todos os dados desta tela." : "Não foi possível atualizar os dados. Você está vendo a última versão carregada."}</p>
+              <button className="btn btn-brand-outline btn-sm" type="button" onClick={() => {
+                void Promise.all(failedQueries.map((query) => query.refetch()));
+              }}>Tentar novamente</button>
+            </div>
+          )}
+          {(!failedQueries.length || !missingData) && renderSection()}
           </div>
         </main>
       </div>
