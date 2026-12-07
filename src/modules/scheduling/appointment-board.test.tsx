@@ -137,10 +137,28 @@ describe("AppointmentBoard", () => {
       id: "appointment-1", patientId: "patient-1", doctorId: "doctor-1", startAt: "2026-05-07T11:00:00Z", status: "Cancelled",
     }]} />);
     fireEvent.click(screen.getByRole("button", { name: "Editar consulta de Marina Souza" }));
+    const patient = within(screen.getByRole("region", { name: "Dados do paciente" }));
+    for (const value of ["Marina Souza", "12345678901", "11988880000", "marina@email.com"]) {
+      expect(patient.getByText(value)).toBeVisible();
+    }
+    expect(patientsGetRegistration).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Excluir agendamento" }));
     expect(screen.getByRole("heading", { name: "Excluir agendamento" })).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Confirmar exclusao" }));
     await waitFor(() => expect(appointmentsDelete).toHaveBeenCalledWith("appointment-1"));
+  });
+
+  it("carrega o paciente pelo ID ao editar uma consulta fora do catálogo inicial", async () => {
+    patientsGetRegistration.mockResolvedValue({ name: "Marina Souza", phone: "11988887777" });
+    renderWithProviders(<AppointmentBoard {...baseProps} appointments={[{
+      id: "appointment-2", patientId: "patient-2", patientName: "Marina Souza", doctorId: "doctor-1",
+      startAt: "2026-05-07T11:00:00Z", status: "Scheduled",
+    }]} />);
+    fireEvent.click(screen.getByRole("button", { name: /Editar consulta: Marina Souza/ }));
+    const patient = within(screen.getByRole("region", { name: "Dados do paciente" }));
+    expect(await patient.findByText("11988887777")).toBeVisible();
+    expect(patientsGetRegistration).toHaveBeenCalledWith("patient-2");
+    expect(patient.queryByText("marina@email.com")).not.toBeInTheDocument();
   });
 
   it("shares weekly rows by start time and keeps other times and days separate", () => {
@@ -375,6 +393,7 @@ describe("AppointmentBoard", () => {
   });
 
   it.each(["day", "week", "month"] as const)("shows an imported patient outside the catalog in the %s calendar", (viewMode) => {
+    patientsGetRegistration.mockResolvedValue({ id: "imported-patient", name: "Ana do Backup" });
     renderWithProviders(<AppointmentBoard {...baseProps}
       appointmentViewMode={viewMode} appointmentDateFrom="2026-05-04" appointmentDateTo="2026-05-10"
       appointments={[{

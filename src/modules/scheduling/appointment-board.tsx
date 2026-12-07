@@ -554,6 +554,12 @@ export function AppointmentBoard({
 
       {editingAppointment ? (
         <Modal title="Editar consulta" onClose={() => setEditingAppointment(null)}>
+          <section className="mb-4 rounded-lg border border-[var(--border)] p-4" aria-label="Dados do paciente">
+            <h3 className="mb-2 font-semibold">Dados do paciente</h3>
+            {editingAppointment.patientId ? (
+              <PatientRegistrationDetails patientId={editingAppointment.patientId} patient={patientMap[editingAppointment.patientId]} fallbackName={editingAppointment.patientName} />
+            ) : <p>{editingAppointment.patientName || "Paciente não informado"}</p>}
+          </section>
           <button className="btn btn-primary mb-4" type="button" onClick={() => { setClinicalRecordAppointment(editingAppointment); setEditingAppointment(null); }}>Abrir prontuário</button>
           <label className="mb-4 flex flex-wrap items-center gap-2 text-sm font-medium">
             Alterar status
@@ -1294,22 +1300,24 @@ function AppointmentSkeleton() {
 
 
 function PatientRegistrationModal({ patientId, onClose }: { patientId: string; onClose: () => void }) {
-  const { data, isError, error } = useQuery({
+  return <Modal title="Ficha cadastral" onClose={onClose}><PatientRegistrationDetails patientId={patientId} /></Modal>;
+}
+
+function PatientRegistrationDetails({ patientId, patient, fallbackName }: { patientId: string; patient?: PatientResponse; fallbackName?: string }) {
+  const { data: registration, isError, error } = useQuery({
     queryKey: ["patients-list", "registration", patientId],
     queryFn: () => DefaultService.patientsGetRegistration(patientId),
+    enabled: !patient,
   });
-  return (
-    <Modal title="Ficha cadastral" onClose={onClose}>
-      {isError ? <p role="alert">{apiErrorMessage(error, "Não foi possível carregar a ficha cadastral.")}</p>
-        : data ? (
-          <dl className="space-y-3">
-            {[["Nome", data.name], ["CPF", data.cpf], ["Telefone", data.phone], ["E-mail", data.email]].map(([label, value]) => (
-              <div key={label}><dt className="text-sm text-[var(--muted)]">{label}</dt><dd>{value || "Não informado"}</dd></div>
-            ))}
-          </dl>
-        ) : <p role="status">Carregando ficha cadastral…</p>}
-    </Modal>
-  );
+  const data = patient ?? registration;
+  if (!data) return <>{fallbackName && <p>{fallbackName}</p>}{isError
+    ? <p role="alert">{apiErrorMessage(error, "Não foi possível carregar a ficha cadastral.")}</p>
+    : <p role="status">Carregando ficha cadastral…</p>}</>;
+  return <dl className="grid gap-3 sm:grid-cols-2">
+    {[["Nome", data.name], ["CPF", data.cpf], ["Telefone", data.phone], ["E-mail", data.email]].map(([label, value]) => (
+      <div key={label}><dt className="text-sm text-[var(--muted)]">{label}</dt><dd className="break-words">{value || "Não informado"}</dd></div>
+    ))}
+  </dl>;
 }
 
 function AppointmentContextMenu({ position, onClose, children }: { position: { x: number; y: number }; onClose: () => void; children: React.ReactNode }) {
