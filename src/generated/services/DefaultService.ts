@@ -31,9 +31,11 @@ import type { CreatePatientDocumentRequest } from '../models/CreatePatientDocume
 import type { CreatePatientRequest } from '../models/CreatePatientRequest';
 import type { CreatePaymentIntentRequest } from '../models/CreatePaymentIntentRequest';
 import type { CreatePaymentRequest } from '../models/CreatePaymentRequest';
+import type { CreateScheduleBlockRequest } from '../models/CreateScheduleBlockRequest';
 import type { DashboardSummaryResponse } from '../models/DashboardSummaryResponse';
 import type { DeleteReceivableRequest } from '../models/DeleteReceivableRequest';
 import type { DoctorResponse } from '../models/DoctorResponse';
+import type { DoctorScheduleBlockResponse } from '../models/DoctorScheduleBlockResponse';
 import type { LoginRequest } from '../models/LoginRequest';
 import type { ManagedUserResponse } from '../models/ManagedUserResponse';
 import type { NotificationConfigRequest } from '../models/NotificationConfigRequest';
@@ -44,6 +46,7 @@ import type { PackageResponse } from '../models/PackageResponse';
 import type { PagedAppointmentResponse } from '../models/PagedAppointmentResponse';
 import type { PagedAppointmentTypeResponse } from '../models/PagedAppointmentTypeResponse';
 import type { PagedDoctorResponse } from '../models/PagedDoctorResponse';
+import type { PagedDoctorScheduleBlockResponse } from '../models/PagedDoctorScheduleBlockResponse';
 import type { PagedPackageResponse } from '../models/PagedPackageResponse';
 import type { PagedPatientResponse } from '../models/PagedPatientResponse';
 import type { PagedPaymentResponse } from '../models/PagedPaymentResponse';
@@ -445,6 +448,65 @@ export class DefaultService {
             path: {
                 'id': id,
                 'documentId': documentId,
+            },
+        });
+    }
+    /**
+     * @param page
+     * @param pageSize
+     * @param doctorId
+     * @param from
+     * @param to
+     * @returns PagedDoctorScheduleBlockResponse OK
+     * @throws ApiError
+     */
+    public static doctorScheduleBlocksList(
+        page: number = 1,
+        pageSize: number = 100,
+        doctorId?: string,
+        from?: string,
+        to?: string,
+    ): CancelablePromise<PagedDoctorScheduleBlockResponse> {
+        return __request(OpenAPI, {
+            method: 'GET',
+            url: '/doctor-schedule-blocks',
+            query: {
+                'page': page,
+                'pageSize': pageSize,
+                'doctorId': doctorId,
+                'from': from,
+                'to': to,
+            },
+        });
+    }
+    /**
+     * @param requestBody
+     * @returns DoctorScheduleBlockResponse Created
+     * @throws ApiError
+     */
+    public static doctorScheduleBlocksCreate(
+        requestBody: CreateScheduleBlockRequest,
+    ): CancelablePromise<DoctorScheduleBlockResponse> {
+        return __request(OpenAPI, {
+            method: 'POST',
+            url: '/doctor-schedule-blocks',
+            body: requestBody,
+            mediaType: 'application/json',
+        });
+    }
+    /**
+     * @param id
+     * @returns void
+     * @throws ApiError
+     */
+    public static doctorScheduleBlocksDelete(
+        id: string,
+    ): CancelablePromise<void> {
+        return __request(OpenAPI, {
+            method: 'DELETE',
+            url: '/doctor-schedule-blocks/{id}',
+            path: {
+                'id': id,
             },
         });
     }
@@ -1598,6 +1660,32 @@ export class DefaultService {
             },
             body: requestBody,
             mediaType: 'application/json',
+        });
+    }
+    /**
+     * Private Evolution webhook. Requires the dedicated Bearer token and configured instance. Maximum 1 MiB.
+     * @param requestBody
+     * @returns any Accepted
+     * @throws ApiError
+     */
+    public static whatsappEvolutionWebhookReceive(
+        requestBody: {
+            event: 'messages.upsert';
+            instance: string;
+            data: Record<string, any>;
+        },
+    ): CancelablePromise<any> {
+        return __request(OpenAPI, {
+            method: 'POST',
+            url: '/whatsapp/webhook/evolution',
+            body: requestBody,
+            mediaType: 'application/json',
+            errors: {
+                400: `Malformed JSON`,
+                401: `Invalid token or instance`,
+                413: `Body too large`,
+                503: `Integration unavailable`,
+            },
         });
     }
     /**

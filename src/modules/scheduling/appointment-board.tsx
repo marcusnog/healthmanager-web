@@ -27,6 +27,8 @@ import { ClinicalWorkspace } from "@/modules/clinical/clinical-workspace";
 import { PatientCreateModal } from "../patients/patient-list";
 import { PatientSearch } from "./patient-search";
 import { PrintDailyAgenda } from "./print-daily-agenda";
+import { CommitmentCreateModal, CommitmentDetailModal } from "./commitment-modals";
+import type { DoctorScheduleBlock } from "@/services/api";
 
 const schema = z.object({
   patientId: z.string().min(1, "Selecione um paciente."),
@@ -110,6 +112,28 @@ function getMonthDays(value: string): string[] {
   return days;
 }
 
+const MINUTES_PER_DAY = 1440;
+const NO_BLOCKS: DoctorScheduleBlock[] = [];
+
+function formatMinutes(minutes: number) {
+  return `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
+}
+
+/** Part of a commitment that falls on `day` (browser-local wall clock, like the rest of the agenda grids). */
+function commitmentSegment(block: DoctorScheduleBlock, day: string) {
+  const dayStart = new Date(`${day}T00:00:00`).getTime();
+  const begin = Math.max(new Date(block.startAt).getTime(), dayStart);
+  const finish = Math.min(new Date(block.endAt).getTime(), dayStart + MINUTES_PER_DAY * 60_000);
+  if (!Number.isFinite(begin) || !Number.isFinite(finish) || finish <= begin) return null;
+  const startMinute = Math.round((begin - dayStart) / 60_000);
+  const endMinute = Math.min(MINUTES_PER_DAY, Math.round((finish - dayStart) / 60_000));
+  return { startMinute, endMinute, allDay: startMinute === 0 && endMinute >= MINUTES_PER_DAY };
+}
+
+function commitmentTitle(block: DoctorScheduleBlock) {
+  return block.reason || "Compromisso";
+}
+
 function appointmentColorStyle(status?: string, filled = false) {
   const variant = resolveAppointmentStatus(status);
   if (filled) {
@@ -129,6 +153,7 @@ function appointmentColorStyle(status?: string, filled = false) {
 
 export function AppointmentBoard({
   appointments,
+  scheduleBlocks = NO_BLOCKS,
   receivables = [],
   patients,
   doctors,
@@ -153,6 +178,8 @@ export function AppointmentBoard({
   onPageChange,
 }: {
   appointments: AppointmentResponse[];
+  /** One-off closures of a doctor's agenda (commitments) overlapping the visible range. */
+  scheduleBlocks?: DoctorScheduleBlock[];
   receivables?: ReceivableResponse[];
   patients: PatientResponse[];
   doctors: DoctorResponse[];
@@ -178,6 +205,8 @@ export function AppointmentBoard({
 }) {
   const [isExpanded, setIsExpanded] = useState(false);
   const [isFormOpen, setIsFormOpen] = useState(false);
+  const [isCommitmentFormOpen, setIsCommitmentFormOpen] = useState(false);
+  const [selectedCommitment, setSelectedCommitment] = useState<DoctorScheduleBlock | null>(null);
   const [isPatientFormOpen, setIsPatientFormOpen] = useState(false);
   const [createdPatient, setCreatedPatient] = useState<PatientResponse | null>(null);
   const [editingAppointment, setEditingAppointment] = useState<AppointmentResponse | null>(null);
@@ -456,6 +485,29 @@ export function AppointmentBoard({
           </div>
         </Modal>
       ) : null}
+      {isCommitmentFormOpen ? (
+        <CommitmentCreateModal
+          doctors={doctors.filter((doctor) => doctor.id && doctor.isActive !== false).map((doctor) => ({ id: doctor.id as string, name: doctor.name ?? "Médico" }))}
+          doctorId={appointmentDoctorId ?? (doctors.length === 1 ? doctors[0]?.id : undefined)}
+          defaultDate={appointmentDate}
+          onClose={() => setIsCommitmentFormOpen(false)}
+          onCreated={(created) => {
+            const conflicts = created.conflictingAppointments ?? 0;
+            setFeedback(conflicts > 0
+              ? `Compromisso salvo. ${conflicts} consulta(s) já marcada(s) nesse período continuam ativas: remarque ou cancele.`
+              : "Compromisso salvo. Novos agendamentos nesse período ficam bloqueados.");
+            setIsCommitmentFormOpen(false);
+          }}
+        />
+      ) : null}
+      {selectedCommitment ? (
+        <CommitmentDetailModal
+          block={selectedCommitment}
+          doctorName={doctorMap[selectedCommitment.doctorId]?.name}
+          onClose={() => setSelectedCommitment(null)}
+          onRemoved={() => { setFeedback("Compromisso removido."); setSelectedCommitment(null); }}
+        />
+      ) : null}
       {isFormOpen ? (
         <Modal title="Agendar consulta" onClose={() => setIsFormOpen(false)}>
           <form className="grid gap-4 md:grid-cols-2" onSubmit={onSubmit}>
@@ -652,17 +704,29 @@ export function AppointmentBoard({
                 : ` para ${appointmentDate}`}
             </p>
           </div>
-          <button
-            className="btn btn-primary btn-sm"
-            onClick={() => {
-              setFeedback(null);
-              setBookingPayments([]);
-              setIsFormOpen(true);
-            }}
-            type="button"
-          >
-            Agendar consulta
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              className="btn btn-ghost btn-sm"
+              onClick={() => {
+                setFeedback(null);
+                setIsCommitmentFormOpen(true);
+              }}
+              type="button"
+            >
+              Novo compromisso
+            </button>
+            <button
+              className="btn btn-primary btn-sm"
+              onClick={() => {
+                setFeedback(null);
+                setBookingPayments([]);
+                setIsFormOpen(true);
+              }}
+              type="button"
+            >
+              Agendar consulta
+            </button>
+          </div>
         </div>
 
         {feedback ? (
@@ -780,14 +844,16 @@ export function AppointmentBoard({
               confirmAppointment.mutate(appointment);
             }}
             processingAppointmentId={processingAppointmentId}
+            blocks={scheduleBlocks}
+            onBlockClick={setSelectedCommitment}
             onDayClick={(day) => { onAppointmentDateChange(day); onAppointmentViewModeChange?.("day"); }}
           />
         ) : appointmentViewMode === "month" ? (
-          <MonthGrid appointments={appointments} patientMap={patientMap} doctorMap={doctorMap} monthDays={getMonthDays(appointmentDate)} todayDate={todayDate} isLoading={isLoading} onDayClick={(day) => { onAppointmentDateChange(day); onAppointmentViewModeChange?.("day"); }} />
+          <MonthGrid appointments={appointments} blocks={scheduleBlocks} patientMap={patientMap} doctorMap={doctorMap} monthDays={getMonthDays(appointmentDate)} todayDate={todayDate} isLoading={isLoading} onDayClick={(day) => { onAppointmentDateChange(day); onAppointmentViewModeChange?.("day"); }} />
         ) : (
           <>
 
-          <DailyTimeRuler appointments={appointments} appointmentDate={appointmentDate} patientMap={patientMap} doctors={doctors.filter(doctor => !appointmentDoctorId || doctor.id === appointmentDoctorId)} isLoading={isLoading} onEdit={setEditingAppointment} />
+          <DailyTimeRuler appointments={appointments} blocks={scheduleBlocks} onBlockClick={setSelectedCommitment} appointmentDate={appointmentDate} patientMap={patientMap} doctors={doctors.filter(doctor => !appointmentDoctorId || doctor.id === appointmentDoctorId)} isLoading={isLoading} onEdit={setEditingAppointment} />
           <div className="mt-5 grid gap-4 xl:grid-cols-2">
             {isLoading ? (
               <AppointmentSkeleton />
@@ -906,8 +972,10 @@ export function AppointmentBoard({
   );
 }
 
-function DailyTimeRuler({ appointments, appointmentDate, patientMap, doctors, isLoading, onEdit }: {
+function DailyTimeRuler({ appointments, blocks, onBlockClick, appointmentDate, patientMap, doctors, isLoading, onEdit }: {
   appointments: AppointmentResponse[];
+  blocks: DoctorScheduleBlock[];
+  onBlockClick: (block: DoctorScheduleBlock) => void;
   appointmentDate: string;
   patientMap: Record<string, PatientResponse>;
   doctors: DoctorResponse[];
@@ -962,6 +1030,18 @@ function DailyTimeRuler({ appointments, appointmentDate, patientMap, doctors, is
             groupEnd = Math.max(groupEnd, finish);
           }
           return <div key={column.id ?? "unknown"} className="relative min-w-0 border-l border-[var(--border)]" style={{ height, backgroundImage: `repeating-linear-gradient(to bottom, var(--border) 0px, var(--border) 1px, transparent 1px, transparent ${60 / (end - start) * 100}%)` }}>
+            {blocks.filter(block => block.doctorId === column.id).map(block => {
+              const segment = commitmentSegment(block, appointmentDate);
+              if (!segment) return null;
+              const from = Math.max(segment.startMinute, start);
+              const to = Math.min(segment.endMinute, end);
+              if (to <= from) return null;
+              const label = `${commitmentTitle(block)}, ${segment.allDay ? "dia inteiro" : `${formatMinutes(segment.startMinute)} - ${formatMinutes(segment.endMinute)}`}`;
+              return <button type="button" key={block.id} data-commitment-id={block.id} aria-label={`Compromisso: ${label}`} title={label} onClick={() => onBlockClick(block)} className="absolute inset-x-0 overflow-hidden border-y border-dashed border-[var(--border-strong)] bg-[var(--bg)] px-1.5 py-1 text-left text-xs leading-tight text-[var(--muted)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]" style={{ top: position(from), height: `${(to - from) / (end - start) * 100}%` }}>
+                <strong className="block truncate font-semibold text-[var(--ink)]">{commitmentTitle(block)}</strong>
+                {to - from >= 60 ? <span className="block truncate">{segment.allDay ? "Dia inteiro" : `${formatMinutes(segment.startMinute)}–${formatMinutes(segment.endMinute)}`}</span> : null}
+              </button>;
+            })}
             {groups.flatMap(group => {
               const laneEnds: number[] = [];
               const placements = group.map(apt => {
@@ -1097,8 +1177,9 @@ function AppointmentEditForm({
   );
 }
 
-function MonthGrid({ appointments, patientMap, doctorMap, monthDays, todayDate, isLoading, onDayClick }: {
+function MonthGrid({ appointments, blocks, patientMap, doctorMap, monthDays, todayDate, isLoading, onDayClick }: {
   appointments: AppointmentResponse[];
+  blocks: DoctorScheduleBlock[];
   patientMap: Record<string, PatientResponse | undefined>;
   doctorMap: Record<string, DoctorResponse | undefined>;
   monthDays: string[];
@@ -1118,9 +1199,11 @@ function MonthGrid({ appointments, patientMap, doctorMap, monthDays, todayDate, 
     {Array.from({ length: offset }, (_, index) => <span key={`empty-${index}`} />)}
     {monthDays.map(day => {
       const items = byDay[day] ?? [];
+      const commitments = blocks.filter(block => commitmentSegment(block, day));
       return <button className={cn("flex min-w-0 flex-col items-stretch rounded-md border p-1.5 text-left min-h-20 sm:min-h-40 sm:p-2 transition-colors hover:border-[var(--brand)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand-strong)]", day === todayDate ? "border-[var(--brand)] bg-[var(--brand-wash)]" : items.length ? "border-[var(--border-strong)] bg-[var(--surface)]" : "border-[var(--border)] bg-[var(--bg)]")} key={day} onClick={() => onDayClick(day)} type="button">
         <span className={cn("text-base font-bold", day === todayDate ? "text-[var(--brand-strong)]" : "text-[var(--ink)]")}>{Number(day.slice(-2))}</span>
         <span className={cn("mt-1 block min-w-0 truncate text-xs", items.length ? "font-semibold text-[var(--ink)]" : "text-[var(--muted)]")}>{items.length ? `${items.length} consulta${items.length === 1 ? "" : "s"}` : "Livre"}</span>
+        {commitments.length ? <span className="mt-1 block min-w-0 truncate text-xs text-[var(--muted)]" data-commitment-count={commitments.length}>{commitments.length} compromisso{commitments.length === 1 ? "" : "s"}</span> : null}
         <span className="mt-2 hidden space-y-2 sm:block">
           {items.slice(0, 2).map(apt => <span className="block rounded-sm border-l-[3px] px-1.5 py-1 text-xs leading-4" key={apt.id} data-appointment-id={apt.id} style={appointmentColorStyle(apt.status)} title={`${formatTime(apt.startAt ?? "")} - ${patientMap[apt.patientId ?? ""]?.name ?? apt.patientName ?? "Paciente"} - ${doctorMap[apt.doctorId ?? ""]?.name ?? "Medico"}`}>
             <span className="block font-bold tabular-nums">{formatTime(apt.startAt ?? "")}</span>
@@ -1135,6 +1218,8 @@ function MonthGrid({ appointments, patientMap, doctorMap, monthDays, todayDate, 
 
 function WeekGrid({
   appointments,
+  blocks,
+  onBlockClick,
   patientMap,
   doctorMap,
   weekDays,
@@ -1146,6 +1231,8 @@ function WeekGrid({
   onDayClick,
 }: {
   appointments: AppointmentResponse[];
+  blocks: DoctorScheduleBlock[];
+  onBlockClick: (block: DoctorScheduleBlock) => void;
   patientMap: Record<string, PatientResponse | undefined>;
   doctorMap: Record<string, DoctorResponse | undefined>;
   weekDays: string[];
@@ -1189,6 +1276,7 @@ function WeekGrid({
         const month = MONTH_NAMES[dateObj.getMonth()];
         const isToday = day === todayDate;
         const apts = dayAppointments[day] ?? [];
+        const dayBlocks = blocks.flatMap(block => { const segment = commitmentSegment(block, day); return segment ? [{ block, segment }] : []; });
         const timeGroups = Object.values(apts.reduce<Record<string, AppointmentResponse[]>>((groups, apt) => {
           const time = apt.startAt ? String(new Date(apt.startAt).getTime()) : apt.id ?? "unknown";
           (groups[time] ??= []).push(apt);
@@ -1212,7 +1300,20 @@ function WeekGrid({
               <span className="text-[10px] uppercase">{month}</span>
             </button>
             <div className="flex flex-col gap-1.5 p-1.5">
-              {apts.length === 0 && !isLoading && (
+              {dayBlocks.map(({ block, segment }) => (
+                <button
+                  key={block.id}
+                  type="button"
+                  data-commitment-id={block.id}
+                  onClick={() => onBlockClick(block)}
+                  className="min-w-0 rounded-md border border-dashed border-[var(--border-strong)] bg-[var(--bg)] p-1.5 text-left text-xs leading-tight focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
+                  title={`${commitmentTitle(block)} · ${doctorMap[block.doctorId]?.name ?? block.doctorName}`}
+                >
+                  <div className="truncate font-semibold tabular-nums text-[var(--ink)]">{segment.allDay ? "Dia inteiro" : `${formatMinutes(segment.startMinute)}–${formatMinutes(segment.endMinute)}`}</div>
+                  <div className="truncate text-[var(--muted)]">{commitmentTitle(block)} · {doctorMap[block.doctorId]?.name ?? block.doctorName}</div>
+                </button>
+              ))}
+              {apts.length === 0 && dayBlocks.length === 0 && !isLoading && (
                 <p className="text-[11px] text-[var(--muted)] text-center py-2">—</p>
               )}
               {timeGroups.map(group => (

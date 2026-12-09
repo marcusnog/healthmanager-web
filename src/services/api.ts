@@ -188,6 +188,37 @@ export async function availabilityDelete(id: string) {
   await apiFetch(`/doctor-availabilities/${encodeURIComponent(id)}`, { method: "DELETE" });
 }
 
+// ── Doctor Schedule Blocks (fechamento de agenda por médico) ──
+
+export interface DoctorScheduleBlock {
+  id: string;
+  doctorId: string;
+  doctorName: string;
+  startAt: string;
+  endAt: string;
+  reason?: string | null;
+  conflictingAppointments?: number | null;
+}
+
+export async function scheduleBlocksList(doctorId?: string, from?: string, to?: string, pageSize = 100) {
+  const params = new URLSearchParams();
+  params.set("pageSize", String(pageSize));
+  if (doctorId) params.set("doctorId", doctorId);
+  if (from) params.set("from", from);
+  if (to) params.set("to", to);
+  const response = await apiFetch(`/doctor-schedule-blocks?${params.toString()}`);
+  return response.json() as Promise<PagedApiResponse<DoctorScheduleBlock>>;
+}
+
+export async function scheduleBlockCreate(body: { doctorId: string; startAt: string; endAt: string; reason?: string }) {
+  const response = await apiFetch("/doctor-schedule-blocks", { method: "POST", body: JSON.stringify(body) });
+  return response.json() as Promise<DoctorScheduleBlock>;
+}
+
+export async function scheduleBlockDelete(id: string) {
+  await apiFetch(`/doctor-schedule-blocks/${encodeURIComponent(id)}`, { method: "DELETE" });
+}
+
 export async function financialSummary(destinationBank?: string) {
   const params = destinationBank ? `?destinationBank=${encodeURIComponent(destinationBank)}` : "";
   const response = await apiFetch(`/financial/summary${params}`);
