@@ -18,12 +18,13 @@ import { SettingsPanel } from "@/modules/settings/settings-panel";
 import { HealthInsuranceList } from "@/modules/health-insurances/health-insurance-list";
 import { SpecialtyList } from "@/modules/specialties/specialty-list";
 import { AvailabilityList } from "@/modules/availabilities/availability-list";
+import { ScheduleBlockPanel } from "@/modules/availabilities/schedule-block-panel";
 import { AtendimentoPanel } from "@/modules/atendimento/atendimento-panel";
 import { CatalogManager } from "@/modules/catalog/catalog-manager";
 import { ClinicalCatalog } from "@/modules/clinical/clinical-catalog";
 import { UserManager } from "@/modules/users/user-manager";
 import { Avatar } from "@/components/ui/avatar";
-import { DefaultService, expensesList, expenseCategoriesList, financialSummary, healthInsurancesList, specialtiesList, availabilitiesList } from "@/services/api";
+import { DefaultService, expensesList, expenseCategoriesList, financialSummary, healthInsurancesList, specialtiesList, availabilitiesList, scheduleBlocksList } from "@/services/api";
 import type { SessionState, ClinicRole } from "@/types/app";
 import { Permissions } from "@/lib/permissions";
 
@@ -358,6 +359,11 @@ export function CrmWorkspace() {
     },
     enabled: canLoad("agenda", "dashboard"),
   });
+  const scheduleBlocksQuery = useQuery({
+    queryKey: ["schedule-blocks", "board", resolvedAppointmentDoctorId, appointmentDateFrom, appointmentDateTo],
+    queryFn: () => scheduleBlocksList(resolvedAppointmentDoctorId, appointmentDateFrom, appointmentDateTo, 200),
+    enabled: canLoad("agenda", "dashboard"),
+  });
   const receivablesQuery = useQuery({
     queryKey: ["receivables", receivablePage, receivableStatus, receivableDateFrom, receivableDateTo, receivablePatientName],
     queryFn: () => DefaultService.receivablesList(receivablePage, RECEIVABLES_PAGE_SIZE, receivableStatus, receivableDateFrom, receivableDateTo, receivablePatientName || undefined),
@@ -487,6 +493,7 @@ export function CrmWorkspace() {
     appointmentDoctorId: resolvedAppointmentDoctorId,
     appointmentStatus,
     appointments: appointmentsQuery.data?.items ?? [],
+    scheduleBlocks: scheduleBlocksQuery.data?.items ?? [],
     receivables: appointmentReceivablesQuery.data?.items ?? [],
     appointmentTypes: appointmentTypesQuery.data?.items ?? [],
     doctors: doctorsData.items ?? [],
@@ -721,17 +728,23 @@ case "financeiro":
         );
       case "agenda-medicos":
         return (
-          <AvailabilityList
-            items={availabilitiesQuery.data?.items ?? []}
-            page={availabilitiesQuery.data?.page ?? 1}
-            pageSize={availabilitiesQuery.data?.pageSize ?? 50}
-            total={availabilitiesQuery.data?.total ?? 0}
-            doctorId={availDoctorId}
-            doctors={(doctorsQuery.data?.items ?? []).map((d) => ({ id: d.id ?? "", name: d.name ?? "" }))}
-            isLoading={availabilitiesQuery.isLoading}
-            onDoctorChange={(id) => { setAvailDoctorId(id); setAvailPage(1); }}
-            onPageChange={setAvailPage}
-          />
+          <div className="flex flex-col gap-6">
+            <AvailabilityList
+              items={availabilitiesQuery.data?.items ?? []}
+              page={availabilitiesQuery.data?.page ?? 1}
+              pageSize={availabilitiesQuery.data?.pageSize ?? 50}
+              total={availabilitiesQuery.data?.total ?? 0}
+              doctorId={availDoctorId}
+              doctors={(doctorsQuery.data?.items ?? []).map((d) => ({ id: d.id ?? "", name: d.name ?? "" }))}
+              isLoading={availabilitiesQuery.isLoading}
+              onDoctorChange={(id) => { setAvailDoctorId(id); setAvailPage(1); }}
+              onPageChange={setAvailPage}
+            />
+            <ScheduleBlockPanel
+              doctorId={availDoctorId}
+              doctorName={(doctorsQuery.data?.items ?? []).find((d) => d.id === availDoctorId)?.name ?? undefined}
+            />
+          </div>
         );
       case "configuracoes":
         return <SettingsPanel role={sessionRole} />;
