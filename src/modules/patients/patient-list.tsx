@@ -74,8 +74,10 @@ function emptyDetails(): FormValues["details"] {
 }
 
 function normalizeDetails(details: FormValues["details"]) {
+  // Empty inputs are omitted so the API stores null instead of an empty string.
+  const filled = Object.fromEntries(Object.entries(details).filter(([, value]) => value !== "")) as FormValues["details"];
   return {
-    ...details,
+    ...filled,
     sex: (details.sex || undefined) as PatientDetails["sex"],
     secondaryPhone: details.secondaryPhone?.replace(/\D/g, "") || undefined,
     commercialPhone: details.commercialPhone?.replace(/\D/g, "") || undefined,
@@ -83,6 +85,9 @@ function normalizeDetails(details: FormValues["details"]) {
     childrenCount: details.childrenCount ? Number(details.childrenCount) : undefined,
   };
 }
+
+// Select value for an older record whose insurance exists only as text, with no catalog link.
+const UNLINKED_INSURANCE = "unlinked";
 
 // React Hook Form exposes different generic signatures for create and edit while both share these nested fields.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -587,7 +592,7 @@ function PatientEditForm({
       name: patient.name ?? "",
       phone: patient.phone ?? "",
       email: patient.email ?? "",
-      healthInsuranceId: patient.healthInsuranceId ?? "",
+      healthInsuranceId: patient.healthInsuranceId ?? (patient.healthInsurance ? UNLINKED_INSURANCE : ""),
       notes: patient.notes ?? "",
       details: {
         ...emptyDetails(),
@@ -611,7 +616,9 @@ function PatientEditForm({
         name: values.name,
         phone: values.phone.replace(/\D/g, ""),
         email: values.email || undefined,
-        healthInsuranceId: values.healthInsuranceId || undefined,
+        healthInsuranceId: values.healthInsuranceId === UNLINKED_INSURANCE ? undefined : values.healthInsuranceId || undefined,
+        // A blank text asks the API to clear it; omitting it keeps what is stored.
+        healthInsurance: values.healthInsuranceId === "" ? "" : undefined,
         notes: values.notes || undefined,
         details: normalizeDetails(values.details),
       }),
@@ -646,6 +653,7 @@ function PatientEditForm({
         {/* remount when the options arrive, so the saved insurance gets selected */}
         <select key={healthPlans.length} className="input-field" {...register("healthInsuranceId")}>
           <option value="">Sem convenio</option>
+          {!patient.healthInsuranceId && patient.healthInsurance ? <option value={UNLINKED_INSURANCE}>{patient.healthInsurance} (sem vínculo)</option> : null}
           {healthPlans.map((p: HealthInsuranceResponse) => <option key={p.id} value={p.id}>{p.name}</option>)}
         </select>
       </Field>
