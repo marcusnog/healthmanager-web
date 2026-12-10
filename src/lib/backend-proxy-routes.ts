@@ -12,6 +12,8 @@ const frontendRoutes = {
   "/appointments/{id}": "DELETE PATCH",
   "/appointments/{id}/confirm": "POST",
   "/appointments/{id}/status": "PATCH",
+  "/assistant/chat": "POST",
+  "/assistant/status": "GET",
   "/auth/change-password": "POST",
   "/auth/login": "POST",
   "/auth/logout": "POST",
