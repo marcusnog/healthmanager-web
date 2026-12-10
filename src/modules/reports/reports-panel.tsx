@@ -15,7 +15,7 @@ const sourceDates: Record<string, string> = {
   interrupcoes: "interrupção do tratamento", insumos: "consumo",
 };
 
-function metricText(metric: ReportMetric) {
+export function metricText(metric: ReportMetric) {
   if (metric.value == null) return "Indefinido";
   if (metric.unit === "brl") return metric.value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
   const suffix: Record<string, string> = { percentual: "%", dias: " dias", h: " h", min: " min" };

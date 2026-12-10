@@ -14,6 +14,7 @@ import { AppointmentTypeList } from "@/modules/scheduling/appointment-type-list"
 import { FinancialOverview } from "@/modules/financial/financial-overview";
 import { ExpenseCategoryList } from "@/modules/financial/expense-category-list";
 import { ReportsPanel } from "@/modules/reports/reports-panel";
+import { ReportAssistant } from "@/modules/assistant/report-assistant";
 import { SettingsPanel } from "@/modules/settings/settings-panel";
 import { HealthInsuranceList } from "@/modules/health-insurances/health-insurance-list";
 import { SpecialtyList } from "@/modules/specialties/specialty-list";
@@ -883,6 +884,7 @@ case "financeiro":
           </div>
         </main>
       </div>
+      {session?.role === "Admin" && <ReportAssistant />}
     </div>
   );
 }
