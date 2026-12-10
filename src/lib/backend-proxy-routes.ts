@@ -22,6 +22,8 @@ const frontendRoutes = {
   "/dashboard/summary": "GET",
   "/doctor-availabilities": "GET POST",
   "/doctor-availabilities/{id}": "DELETE PUT",
+  "/doctor-schedule-blocks": "GET POST",
+  "/doctor-schedule-blocks/{id}": "DELETE",
   "/doctors": "GET POST",
   "/doctors/{id}": "DELETE PUT",
   "/expense-categories": "GET POST",

@@ -19,6 +19,7 @@ const {
   checkoutCreate,
   professionalSettlementCreate,
   ownerSettlementCreate,
+  healthInsurancesList,
 } =
   vi.hoisted(() => ({
     dashboardSummary: vi.fn(),
@@ -35,6 +36,7 @@ const {
     checkoutCreate: vi.fn(),
     professionalSettlementCreate: vi.fn(),
     ownerSettlementCreate: vi.fn(),
+    healthInsurancesList: vi.fn(),
   }));
 
 vi.mock("@/services/api", () => ({
@@ -48,7 +50,7 @@ vi.mock("@/services/api", () => ({
     paymentsList: async () => ({ items: [] }),
     paymentIntentList: async () => ({ items: [] }),
   },
-  healthInsurancesList: async () => ({ items: [] }),
+  healthInsurancesList,
   specialtiesList: async () => ({ items: [] }),
   availabilitiesList: async () => ({ items: [] }),
   expensesList,
@@ -104,6 +106,7 @@ describe("CrmWorkspace", () => {
     appointmentsList.mockReset().mockResolvedValue({ items: [] });
     receivablesList.mockReset().mockResolvedValue({ items: [] });
     doctorsList.mockReset().mockResolvedValue({ items: [] });
+    healthInsurancesList.mockReset().mockResolvedValue({ items: [] });
     expensesList.mockReset();
     expenseCategoriesList.mockReset();
     financialSummary.mockReset();
@@ -140,6 +143,21 @@ describe("CrmWorkspace", () => {
 
     expect(await screen.findByRole("alert")).toHaveTextContent("última versão carregada");
     expect(screen.getByText("21")).toBeVisible();
+  });
+
+  it("shows the patient list to a doctor, who cannot read health insurances", async () => {
+    seedSession({ role: "Doctor", name: "Dr. Henrique", permissions: [] });
+    healthInsurancesList.mockRejectedValue(new Error("Forbidden"));
+    patientsList.mockResolvedValue({
+      items: [{ id: "patient-1", name: "Marina Souza" }], page: 1, pageSize: 10, total: 1,
+    });
+
+    renderWithProviders(<CrmWorkspace />);
+    fireEvent.click(await screen.findByRole("button", { name: "Pacientes" }));
+
+    expect(await screen.findByPlaceholderText("Buscar por nome, CPF ou telefone")).toBeVisible();
+    expect(screen.getAllByText("Marina Souza")[0]).toBeVisible();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("denies every screen for an explicit empty screen selection", () => {

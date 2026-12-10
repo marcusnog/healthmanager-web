@@ -591,7 +591,8 @@ function PatientEditForm({
       notes: patient.notes ?? "",
       details: {
         ...emptyDetails(),
-        ...patient.details,
+        // The API sends null for empty fields, which the form schema rejects.
+        ...Object.fromEntries(Object.entries(patient.details ?? {}).filter(([, value]) => value != null)),
         childrenCount: patient.details?.childrenCount == null ? "" : String(patient.details.childrenCount),
       },
     },
@@ -642,7 +643,8 @@ function PatientEditForm({
         <input className="input-field" {...register("email")} />
       </Field>
       <Field error={errors.healthInsuranceId?.message} label="Convenio">
-        <select className="input-field" {...register("healthInsuranceId")}>
+        {/* remount when the options arrive, so the saved insurance gets selected */}
+        <select key={healthPlans.length} className="input-field" {...register("healthInsuranceId")}>
           <option value="">Sem convenio</option>
           {healthPlans.map((p: HealthInsuranceResponse) => <option key={p.id} value={p.id}>{p.name}</option>)}
         </select>

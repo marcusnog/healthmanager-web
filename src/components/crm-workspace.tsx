@@ -394,7 +394,7 @@ export function CrmWorkspace() {
   const healthInsQuery = useQuery({
     queryKey: ["healthInsurances", hiSearch, hiPage],
     queryFn: () => healthInsurancesList(hiPage, 20, hiSearch || undefined),
-    enabled: canLoad("convenios", "pacientes"),
+    enabled: canLoad("convenios"),
   });
   const specialtiesQuery = useQuery({
     queryKey: ["specialties", specSearch, specPage],
@@ -624,7 +624,7 @@ export function CrmWorkspace() {
   const sectionQueries = {
     dashboard: [summaryQuery, patientsListQuery, receivablesQuery, ...agendaQueries],
     agenda: agendaQueries,
-    pacientes: [patientsListQuery, healthInsQuery],
+    pacientes: [patientsListQuery],
     financeiro: financialQueries,
     "financeiro-pagar": financialQueries,
     "financeiro-repasses": financialQueries,

@@ -50,6 +50,9 @@ describe("public backend proxy", () => {
 
   it.each([
     ["POST", "/auth/login"],
+    ["GET", "/doctor-schedule-blocks?pageSize=200"],
+    ["POST", "/doctor-schedule-blocks"],
+    ["DELETE", "/doctor-schedule-blocks/id"],
     ["GET", "/patients?page=2"],
     ["POST", "/patients/id/documents/upload"],
     ["GET", "/whatsapp/conversations/%2B5511999998888/messages"],

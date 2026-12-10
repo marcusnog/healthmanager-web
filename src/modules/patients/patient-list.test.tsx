@@ -274,6 +274,44 @@ describe("PatientList", () => {
     ).toBeVisible();
   });
 
+  it("keeps the linked health insurance when the catalog loads after the edit form opens", async () => {
+    patientsUpdate.mockResolvedValueOnce({ id: "patient-1", name: "Ana Martins" });
+    renderWithProviders(
+      <PatientList
+        {...baseProps}
+        patients={[{ id: "patient-1", name: "Ana Martins", phone: "11999998888", healthInsuranceId: "hi-1" }]}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Editar cadastro" }));
+    await screen.findByRole("option", { name: "Particular Premium" });
+    expect(screen.getByRole("combobox", { name: "Convenio" })).toHaveValue("hi-1");
+    fireEvent.click(screen.getByRole("button", { name: "Salvar alteracoes" }));
+
+    await waitFor(() =>
+      expect(patientsUpdate).toHaveBeenCalledWith("patient-1", expect.objectContaining({ healthInsuranceId: "hi-1" })),
+    );
+  });
+
+  it("saves a patient whose empty fields come back from the API as null", async () => {
+    patientsUpdate.mockResolvedValueOnce({ id: "patient-1", name: "Ana Martins" });
+    renderWithProviders(
+      <PatientList
+        {...baseProps}
+        patients={[{
+          id: "patient-1", name: "Ana Martins", phone: "11999998888", email: null, notes: null,
+          // The API sends null for every empty detail, which the generated types do not declare.
+          details: { socialName: null, sex: null, zipCode: null, childrenCount: null, isVip: false, excludeFromMarketing: false, receiveDirectMail: false } as never,
+        } as never]}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Editar cadastro" }));
+    fireEvent.click(screen.getByRole("button", { name: "Salvar alteracoes" }));
+
+    await waitFor(() => expect(patientsUpdate).toHaveBeenCalled());
+  });
+
   it("hides patient deletion from non-admin users", () => {
     renderWithProviders(<PatientList {...baseProps} patients={[{ id: "patient-1", name: "Paciente" }]} />);
     expect(screen.queryByRole("button", { name: "Excluir" })).not.toBeInTheDocument();
