@@ -274,6 +274,83 @@ describe("PatientList", () => {
     ).toBeVisible();
   });
 
+  it("keeps the linked health insurance when the catalog loads after the edit form opens", async () => {
+    patientsUpdate.mockResolvedValueOnce({ id: "patient-1", name: "Ana Martins" });
+    renderWithProviders(
+      <PatientList
+        {...baseProps}
+        patients={[{ id: "patient-1", name: "Ana Martins", phone: "11999998888", healthInsuranceId: "hi-1" }]}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Editar cadastro" }));
+    await screen.findByRole("option", { name: "Particular Premium" });
+    expect(screen.getByRole("combobox", { name: "Convenio" })).toHaveValue("hi-1");
+    fireEvent.click(screen.getByRole("button", { name: "Salvar alteracoes" }));
+
+    await waitFor(() =>
+      expect(patientsUpdate).toHaveBeenCalledWith("patient-1", expect.objectContaining({ healthInsuranceId: "hi-1" })),
+    );
+  });
+
+  it("saves a patient whose empty fields come back from the API as null", async () => {
+    patientsUpdate.mockResolvedValueOnce({ id: "patient-1", name: "Ana Martins" });
+    renderWithProviders(
+      <PatientList
+        {...baseProps}
+        patients={[{
+          id: "patient-1", name: "Ana Martins", phone: "11999998888", email: null, notes: null,
+          // The API sends null for every empty detail, which the generated types do not declare.
+          details: { socialName: null, sex: null, zipCode: null, childrenCount: null, isVip: false, excludeFromMarketing: false, receiveDirectMail: false } as never,
+        } as never]}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Editar cadastro" }));
+    fireEvent.click(screen.getByRole("button", { name: "Salvar alteracoes" }));
+
+    await waitFor(() => expect(patientsUpdate).toHaveBeenCalled());
+  });
+
+  const legacyPatient = { id: "patient-1", name: "Ana Martins", phone: "11999998888", healthInsurance: "SulAmerica" };
+
+  it.each([
+    ["keeps the unlinked insurance text when it is left selected", null, undefined],
+    ["asks to clear the unlinked insurance text when no insurance is chosen", "", ""],
+  ])("%s", async (_name, choice, expected) => {
+    patientsUpdate.mockResolvedValueOnce({ id: "patient-1", name: "Ana Martins" });
+    renderWithProviders(<PatientList {...baseProps} patients={[legacyPatient]} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Editar cadastro" }));
+    await screen.findByRole("option", { name: "Particular Premium" });
+    const select = screen.getByRole("combobox", { name: "Convenio" });
+    expect(select).toHaveDisplayValue("SulAmerica (sem vínculo)");
+    if (choice !== null) fireEvent.change(select, { target: { value: choice } });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar alteracoes" }));
+
+    await waitFor(() => expect(patientsUpdate).toHaveBeenCalled());
+    const body = patientsUpdate.mock.calls[0][1];
+    expect(body.healthInsuranceId).toBeUndefined();
+    expect(body.healthInsurance).toBe(expected);
+    // Empty details are omitted, so the API keeps storing them as null.
+    expect(JSON.stringify(body.details)).not.toContain('""');
+  });
+
+  it("keeps the link to an insurance that is no longer in the catalog", async () => {
+    patientsUpdate.mockResolvedValueOnce({ id: "patient-1", name: "Ana Martins" });
+    renderWithProviders(
+      <PatientList {...baseProps} patients={[{ ...legacyPatient, healthInsuranceId: "deleted-insurance" }]} />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Editar cadastro" }));
+    await screen.findByRole("option", { name: "Particular Premium" });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar alteracoes" }));
+
+    await waitFor(() => expect(patientsUpdate).toHaveBeenCalled());
+    expect(patientsUpdate.mock.calls[0][1].healthInsuranceId).toBe("deleted-insurance");
+    expect(patientsUpdate.mock.calls[0][1].healthInsurance).toBeUndefined();
+  });
+
   it("hides patient deletion from non-admin users", () => {
     renderWithProviders(<PatientList {...baseProps} patients={[{ id: "patient-1", name: "Paciente" }]} />);
     expect(screen.queryByRole("button", { name: "Excluir" })).not.toBeInTheDocument();
