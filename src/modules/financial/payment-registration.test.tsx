@@ -62,7 +62,7 @@ function renderOverview(payments: import("@/generated").PaymentResponse[] = [], 
     receivables={receivables} patients={initialPatients} payments={payments}
     page={1} pageSize={20} total={0} status={undefined} dateFrom={undefined} dateTo={undefined}
     paymentPage={1} paymentDateFrom={undefined} paymentDateTo={undefined} paymentReceivableId={undefined} paymentDestinationBank={undefined}
-    onPageChange={noop} onStatusChange={noop} onDateFromChange={noop} onDateToChange={noop}
+    onPageChange={noop} onStatusChange={noop} onDateRangeChange={noop}
     onPaymentPageChange={noop} onPaymentReceivableIdChange={noop} onPaymentDateFromChange={noop} onPaymentDateToChange={noop} onPaymentDestinationBankChange={noop}
     expenses={[]} expensePage={1} expenseTotal={0} expenseCategory={undefined} expenseStatus={undefined} expenseDateFrom={undefined} expenseDateTo={undefined}
     onExpensePageChange={noop} onExpenseCategoryChange={noop} onExpenseStatusChange={noop} onExpenseDateFromChange={noop} onExpenseDateToChange={noop}

@@ -601,4 +601,29 @@ describe("CrmWorkspace", () => {
     expect(screen.queryByRole("button", { name: "Repasses" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Categorias de despesa" })).not.toBeInTheDocument();
   });
+
+  it("opens the doctor's accounts on the clinic month and keeps the other date when editing the period", async () => {
+    seedSession({ role: "Doctor", permissions: ["finance.receivables.view", "screen.financeiro", "screen.restricted"] });
+    receivablesList.mockImplementation(async (_page, _size, _status, from, to, _name, period) => ({
+      items: [], total: 0, page: 1, pageSize: 5,
+      periodTotals: period === "CurrentMonth"
+        ? { dateFrom: "2026-12-01", dateTo: "2026-12-31", billed: 450, received: 120, outstanding: 310 }
+        : { dateFrom: from, dateTo: to, billed: 200, received: 60, outstanding: 80 },
+    }));
+    renderWithProviders(<CrmWorkspace />);
+    const totals = await screen.findByLabelText("Totais do período");
+    await waitFor(() => expect(totals).toHaveTextContent(/R\$\s*450,00/));
+    expect(totals).toHaveTextContent(/R\$\s*120,00/);
+    expect(totals).toHaveTextContent(/R\$\s*310,00/);
+    expect(screen.queryByText("Resultado do mes")).not.toBeInTheDocument();
+    expect(financialSummary).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("Fim do período")).toHaveValue("2026-12-31");
+    fireEvent.change(screen.getByLabelText("Início do período"), { target: { value: "2026-12-10" } });
+    await waitFor(() => expect(totals).toHaveTextContent(/R\$\s*200,00/));
+    expect(receivablesList).toHaveBeenCalledWith(1, 5, undefined, "2026-12-10", "2026-12-31", undefined, "Custom");
+    fireEvent.click(screen.getByRole("button", { name: "Limpar datas" }));
+    await waitFor(() => expect(receivablesList).toHaveBeenCalledWith(1, 5, undefined, undefined, undefined, undefined, "Custom"));
+    fireEvent.click(screen.getByRole("button", { name: "Mês atual" }));
+    await waitFor(() => expect(screen.getByLabelText("Início do período")).toHaveValue("2026-12-01"));
+  });
 });

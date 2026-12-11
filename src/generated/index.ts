@@ -102,6 +102,7 @@ export type { ProductResponse } from './models/ProductResponse';
 export type { ProfessionalSettlementItemResponse } from './models/ProfessionalSettlementItemResponse';
 export type { ProfessionalSettlementRequest } from './models/ProfessionalSettlementRequest';
 export type { ProfessionalSettlementResponse } from './models/ProfessionalSettlementResponse';
+export type { ReceivablePeriodTotals } from './models/ReceivablePeriodTotals';
 export type { ReceivableResponse } from './models/ReceivableResponse';
 export type { RefreshTokenRequest } from './models/RefreshTokenRequest';
 export type { ReportCsv } from './models/ReportCsv';
