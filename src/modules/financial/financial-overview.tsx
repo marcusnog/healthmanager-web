@@ -8,7 +8,7 @@ import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { DefaultService, expenseSave, expenseDelete, checkoutCreate, professionalSettlementsList, professionalSettlementCreate, ownerSettlementCreate, type ExpenseCategoryResponse, type CheckoutResponse, type ProfessionalSettlementResponse } from "@/services/api";
-import type { ReceivableResponse, PaymentResponse, PatientResponse, CreatePaymentRequest } from "@/generated";
+import type { ReceivableResponse, ReceivablePeriodTotals, PaymentResponse, PatientResponse, CreatePaymentRequest } from "@/generated";
 import type { PaymentIntentResponse } from "@/generated/models/PaymentIntentResponse";
 import type { PaymentIntentPagedResult } from "@/generated/models/PaymentIntentPagedResult";
 import { formatCurrency } from "@/lib/formatters";
@@ -118,6 +118,8 @@ const EXPENSE_STATUS_FILTERS = [
 
 export function FinancialOverview({
   receivables,
+  doctorView = false,
+  periodTotals,
   patientName = "",
   onPatientNameChange,
   page,
@@ -135,8 +137,8 @@ export function FinancialOverview({
   paymentDestinationBank,
   onPageChange,
   onStatusChange,
-  onDateFromChange,
-  onDateToChange,
+  onDateRangeChange,
+  onCurrentMonth,
   onPaymentPageChange,
   onPaymentReceivableIdChange,
   onPaymentDateFromChange,
@@ -167,6 +169,8 @@ export function FinancialOverview({
   initialTab = "receivables",
 }: {
   receivables: ReceivableResponse[];
+  doctorView?: boolean;
+  periodTotals?: ReceivablePeriodTotals | null;
   patientName?: string;
   onPatientNameChange?: (value: string) => void;
   page: number;
@@ -184,8 +188,8 @@ export function FinancialOverview({
   paymentDestinationBank: string | undefined;
   onPageChange: (page: number) => void;
   onStatusChange: (status: "Pending" | "Partial" | "Paid" | undefined) => void;
-  onDateFromChange: (value: string | undefined) => void;
-  onDateToChange: (value: string | undefined) => void;
+  onDateRangeChange: (from?: string, to?: string) => void;
+  onCurrentMonth?: () => void;
   onPaymentPageChange: (page: number) => void;
   onPaymentReceivableIdChange: (value: string | undefined) => void;
   onPaymentDateFromChange: (value: string | undefined) => void;
@@ -461,7 +465,7 @@ export function FinancialOverview({
     setShowExpenseForm(true);
   };
 
-  const settlementsQuery = useQuery({ queryKey: ["professional-settlements"], queryFn: professionalSettlementsList });
+  const settlementsQuery = useQuery({ queryKey: ["professional-settlements"], queryFn: professionalSettlementsList, enabled: canManageSettlements });
   const settleProfessional = useMutation({
     mutationFn: professionalSettlementCreate,
     onSuccess: async () => { setSelectedSettlementIds([]); setFeedback("Repasse registrado sem lancar despesa."); await invalidateFinancial(); await settlementsQuery.refetch(); },
@@ -478,43 +482,46 @@ export function FinancialOverview({
 
   return (
     <>
-      {/* Summary cards */}
-      <label className="mb-4 block max-w-sm">
-        <span className="mb-2 block text-sm font-semibold">Banco para prestacao de contas</span>
-        <input className="input-field" maxLength={100} placeholder="Todos os bancos" value={paymentDestinationBank ?? ""} onChange={(e) => onPaymentDestinationBankChange(e.target.value || undefined)} />
-      </label>
-      <div className={cn("mb-5 grid gap-4 sm:grid-cols-2", activeTab === "settlements" ? "lg:grid-cols-4" : "lg:grid-cols-6")}>
-        <div className="rounded-lg border border-[var(--border)] bg-white p-4">
-          <p className="text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">Recebido dos pacientes</p>
-          <p className="mt-1 text-xl font-bold text-[var(--ink)]">{formatCurrency(summary.grossReceived ?? summary.totalReceived)}</p>
-        </div>
-        <div className="rounded-lg border border-[var(--border)] bg-white p-4">
-          <p className="text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">Receitas do mes</p>
-          <p className="mt-1 text-xl font-bold text-green-600">{formatCurrency(summary.totalReceived)}</p>
-        </div>
-        <div className="rounded-lg border border-[var(--border)] bg-white p-4">
-          <p className="text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">Passivo profissionais</p>
-          <p className="mt-1 text-xl font-bold text-amber-600">{formatCurrency(summary.professionalLiability ?? 0)}</p>
-        </div>
-        <div className="rounded-lg border border-[var(--border)] bg-white p-4">
-          <p className="text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">A receber do CEO</p>
-          <p className="mt-1 text-xl font-bold text-blue-600">{formatCurrency(summary.ownerReceivable ?? 0)}</p>
-        </div>
-        {activeTab !== "settlements" && (
-          <>
+      {!doctorView && (
+        <>
+          <label className="mb-4 block max-w-sm">
+            <span className="mb-2 block text-sm font-semibold">Banco para prestacao de contas</span>
+            <input className="input-field" maxLength={100} placeholder="Todos os bancos" value={paymentDestinationBank ?? ""} onChange={(e) => onPaymentDestinationBankChange(e.target.value || undefined)} />
+          </label>
+          <div className={cn("mb-5 grid gap-4 sm:grid-cols-2", activeTab === "settlements" ? "lg:grid-cols-4" : "lg:grid-cols-6")}>
             <div className="rounded-lg border border-[var(--border)] bg-white p-4">
-              <p className="text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">Despesas pagas no mes</p>
-              <p className="mt-1 text-xl font-bold text-red-600">{formatCurrency(summary.totalExpenses)}</p>
+              <p className="text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">Recebido dos pacientes</p>
+              <p className="mt-1 text-xl font-bold text-[var(--ink)]">{formatCurrency(summary.grossReceived ?? summary.totalReceived)}</p>
             </div>
             <div className="rounded-lg border border-[var(--border)] bg-white p-4">
-              <p className="text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">Resultado do mes</p>
-              <p className={cn("mt-1 text-xl font-bold", summary.balance >= 0 ? "text-green-600" : "text-red-600")}>
-                {formatCurrency(summary.balance)}
-              </p>
+              <p className="text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">Receitas do mes</p>
+              <p className="mt-1 text-xl font-bold text-green-600">{formatCurrency(summary.totalReceived)}</p>
             </div>
-          </>
-        )}
-      </div>
+            <div className="rounded-lg border border-[var(--border)] bg-white p-4">
+              <p className="text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">Passivo profissionais</p>
+              <p className="mt-1 text-xl font-bold text-amber-600">{formatCurrency(summary.professionalLiability ?? 0)}</p>
+            </div>
+            <div className="rounded-lg border border-[var(--border)] bg-white p-4">
+              <p className="text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">A receber do CEO</p>
+              <p className="mt-1 text-xl font-bold text-blue-600">{formatCurrency(summary.ownerReceivable ?? 0)}</p>
+            </div>
+            {activeTab !== "settlements" && (
+              <>
+                <div className="rounded-lg border border-[var(--border)] bg-white p-4">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">Despesas pagas no mes</p>
+                  <p className="mt-1 text-xl font-bold text-red-600">{formatCurrency(summary.totalExpenses)}</p>
+                </div>
+                <div className="rounded-lg border border-[var(--border)] bg-white p-4">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">Resultado do mes</p>
+                  <p className={cn("mt-1 text-xl font-bold", summary.balance >= 0 ? "text-green-600" : "text-red-600")}>
+                    {formatCurrency(summary.balance)}
+                  </p>
+                </div>
+              </>
+            )}
+          </div>
+        </>
+      )}
 
       {/* Tabs */}
       <div className="toolbar-inline mb-4 border-b border-[var(--border)] pb-2">
@@ -872,19 +879,36 @@ export function FinancialOverview({
                 <input className="input-field" type="search" value={patientName} onChange={(e) => onPatientNameChange?.(e.target.value)} placeholder="Pesquisar paciente" />
               </label>
               <label className="min-w-0 flex-1">
-                <span className="mb-2 block text-sm font-semibold">Vencimento de</span>
-                <input className="input-field" type="date" value={dateFrom ?? ""} onChange={(e) => onDateFromChange(e.target.value || undefined)} />
+                <span className="mb-2 block text-sm font-semibold">{doctorView ? "Início do período" : "Vencimento de"}</span>
+                <input className="input-field" type="date" max={dateTo} value={dateFrom ?? ""} onChange={(e) => onDateRangeChange(e.target.value || undefined, dateTo)} />
               </label>
               <label className="min-w-0 flex-1">
-                <span className="mb-2 block text-sm font-semibold">Vencimento ate</span>
-                <input className="input-field" type="date" value={dateTo ?? ""} onChange={(e) => onDateToChange(e.target.value || undefined)} />
+                <span className="mb-2 block text-sm font-semibold">{doctorView ? "Fim do período" : "Vencimento até"}</span>
+                <input className="input-field" type="date" min={dateFrom} value={dateTo ?? ""} onChange={(e) => onDateRangeChange(dateFrom, e.target.value || undefined)} />
               </label>
+              {doctorView && <button className="btn btn-ghost btn-sm self-end" type="button" onClick={onCurrentMonth}>Mês atual</button>}
               {(dateFrom ?? dateTo) ? (
-                <button className="btn btn-ghost btn-sm self-end" type="button" onClick={() => { onDateFromChange(undefined); onDateToChange(undefined); }}>Limpar datas</button>
+                <button className="btn btn-ghost btn-sm self-end" type="button" onClick={() => onDateRangeChange()}>Limpar datas</button>
               ) : null}
             </div>
           </div>
 
+          {dateFrom && dateTo && dateFrom > dateTo && <p role="alert">A data final deve ser igual ou posterior à data inicial.</p>}
+          {doctorView && (
+            <dl className="my-4 grid gap-3 sm:grid-cols-3" aria-label="Totais do período">
+              {([
+                ["Faturamento total", periodTotals?.billed, "Valor das contas com vencimento no período"],
+                ["Recebidos", periodTotals?.received, "Pagamentos efetuados no período"],
+                ["A receber", periodTotals?.outstanding, "Saldo atual das contas com vencimento no período"],
+              ] as const).map(([label, amount, detail]) => (
+                <div key={label} className="rounded-lg border border-[var(--border)] p-4">
+                  <dt className="text-sm font-semibold">{label}</dt>
+                  <dd className="mt-1 text-xl font-bold">{amount == null ? "—" : formatCurrency(amount)}</dd>
+                  <dd className="mt-1 text-xs text-[var(--muted)]">{detail}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
           {receivables.length === 0 ? (
             <div className="empty-state mt-5">
               <svg width={32} height={32} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} aria-hidden>
@@ -954,7 +978,7 @@ export function FinancialOverview({
                 </tbody>
                 <tfoot>
                   <tr>
-                    <td>Total</td>
+                    <td>Total da página</td>
                     <td />
                     <td className="numeric">{formatCurrency(receivables.reduce((s, r) => s + (r.originalAmount ?? 0), 0))}</td>
                     <td className="numeric">{formatCurrency(receivables.reduce((s, r) => s + (r.receivedAmount ?? 0), 0))}</td>

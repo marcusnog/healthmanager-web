@@ -221,6 +221,7 @@ financeiro:     { title: "Contas a receber", subtitle: "Recebíveis, pagamentos 
 };
 
 const DOCTOR_SECTION_TITLE: Record<string, { title: string; subtitle: string }> = {
+  financeiro: { title: "Contas a receber", subtitle: "Faturamento e pagamentos dos seus atendimentos" },
   dashboard:  { title: "Dashboard",  subtitle: "Resumo da sua agenda de hoje" },
   agenda:     { title: "Minha Agenda", subtitle: "Suas consultas, confirmações e cancelamentos" },
   pacientes:  { title: "Pacientes",  subtitle: "Seus pacientes, busca e documentos" },
@@ -258,8 +259,7 @@ export function CrmWorkspace() {
   const [receivablePage, setReceivablePage] = useState(1);
   const [receivablePatientName, setReceivablePatientName] = useState("");
   const [receivableStatus, setReceivableStatus] = useState<"Pending" | "Partial" | "Paid" | undefined>(undefined);
-  const [receivableDateFrom, setReceivableDateFrom] = useState<string | undefined>(undefined);
-  const [receivableDateTo, setReceivableDateTo] = useState<string | undefined>(undefined);
+  const [receivableRange, setReceivableRange] = useState<{ from?: string; to?: string }>();
   const [paymentPage, setPaymentPage] = useState(1);
   const [paymentReceivableId, setPaymentReceivableId] = useState<string | undefined>(undefined);
   const [paymentDateFrom, setPaymentDateFrom] = useState<string | undefined>(undefined);
@@ -365,10 +365,12 @@ export function CrmWorkspace() {
     queryFn: () => scheduleBlocksList(resolvedAppointmentDoctorId, appointmentDateFrom, appointmentDateTo, 200),
     enabled: canLoad("agenda", "dashboard"),
   });
+  const receivablePeriod = isDoctor ? (receivableRange ? "Custom" : "CurrentMonth") : undefined;
+  const invalidReceivableRange = !!(receivableRange?.from && receivableRange.to && receivableRange.from > receivableRange.to);
   const receivablesQuery = useQuery({
-    queryKey: ["receivables", receivablePage, receivableStatus, receivableDateFrom, receivableDateTo, receivablePatientName],
-    queryFn: () => DefaultService.receivablesList(receivablePage, RECEIVABLES_PAGE_SIZE, receivableStatus, receivableDateFrom, receivableDateTo, receivablePatientName || undefined),
-    enabled: hasPermission(Permissions.FinanceReceivablesView) && canLoad("financeiro"),
+    queryKey: ["receivables", receivablePage, receivableStatus, receivableRange, receivablePatientName, receivablePeriod],
+    queryFn: () => DefaultService.receivablesList(receivablePage, RECEIVABLES_PAGE_SIZE, receivableStatus, receivableRange?.from, receivableRange?.to, receivablePatientName || undefined, receivablePeriod),
+    enabled: !invalidReceivableRange && hasPermission(Permissions.FinanceReceivablesView) && canLoad("financeiro"),
   });
 
   const expensesQuery = useQuery({
@@ -410,7 +412,7 @@ export function CrmWorkspace() {
   const financialSummaryQuery = useQuery({
     queryKey: ["financial-summary", paymentDestinationBank],
     queryFn: () => financialSummary(paymentDestinationBank),
-    enabled: hasPermission(Permissions.FinanceSummaryView) && canLoad("financeiro"),
+    enabled: !isDoctor && hasPermission(Permissions.FinanceSummaryView) && canLoad("financeiro"),
   });
 
   const paymentIntentsQuery = useQuery({
@@ -431,6 +433,8 @@ export function CrmWorkspace() {
   }, [queryClient]);
 
   async function handleLogin(nextSession: SessionState) {
+    setReceivablePage(1);
+    setReceivableRange(undefined);
     setSession(nextSession);
     await queryClient.invalidateQueries();
   }
@@ -450,8 +454,6 @@ export function CrmWorkspace() {
   function handleAppointmentDoctorChange(value: string | undefined) { setAppointmentDoctorId(value); setAppointmentPage(1); }
   function handleAppointmentStatusChange(value: "Scheduled" | "Confirmed" | "Cancelled" | "Completed" | "NoShow" | "InProgress" | undefined) { setAppointmentStatus(value); setAppointmentPage(1); }
   function handleReceivableStatusChange(value: "Pending" | "Partial" | "Paid" | undefined) { setReceivableStatus(value); setReceivablePage(1); }
-  function handleReceivableDateFromChange(value: string | undefined) { setReceivableDateFrom(value); setReceivablePage(1); }
-  function handleReceivableDateToChange(value: string | undefined) { setReceivableDateTo(value); setReceivablePage(1); }
   function handleExpenseCategoryChange(value: string | undefined) { setExpenseCategory(value); setExpensePage(1); }
   function handleExpenseStatusChange(value: string | undefined) { setExpenseStatus(value); setExpensePage(1); }
   function handleExpenseDateFromChange(value: string | undefined) { setExpenseDateFrom(value); setExpensePage(1); }
@@ -512,10 +514,12 @@ export function CrmWorkspace() {
   const financialOverviewProps = {
     patientName: receivablePatientName,
     onPatientNameChange: (value: string) => { setReceivablePatientName(value); setReceivablePage(1); },
-    dateFrom: receivableDateFrom,
-    dateTo: receivableDateTo,
-    onDateFromChange: handleReceivableDateFromChange,
-    onDateToChange: handleReceivableDateToChange,
+    doctorView: isDoctor,
+    periodTotals: receivablesQuery.data?.periodTotals,
+    dateFrom: receivableRange ? receivableRange.from : receivablesQuery.data?.periodTotals?.dateFrom ?? undefined,
+    dateTo: receivableRange ? receivableRange.to : receivablesQuery.data?.periodTotals?.dateTo ?? undefined,
+    onDateRangeChange: (from?: string, to?: string) => { setReceivableRange({ from, to }); setReceivablePage(1); },
+    onCurrentMonth: () => { setReceivableRange(undefined); setReceivablePage(1); },
     onPageChange: setReceivablePage,
     onStatusChange: handleReceivableStatusChange,
     page: receivablesQuery.data?.page ?? 1,

@@ -841,12 +841,14 @@ export class DefaultService {
         });
     }
     /**
+     * Doctors see only their own receivables. Request a period to include totals before pagination and table filters.
      * @param page
      * @param pageSize
      * @param status
      * @param dateFrom
      * @param dateTo
      * @param patientName
+     * @param period CurrentMonth uses the clinic calendar month. Custom uses dateFrom and dateTo, allowing open-ended ranges.
      * @returns PagedReceivableResponse OK
      * @throws ApiError
      */
@@ -857,6 +859,7 @@ export class DefaultService {
         dateFrom?: string,
         dateTo?: string,
         patientName?: string,
+        period?: 'CurrentMonth' | 'Custom',
     ): CancelablePromise<PagedReceivableResponse> {
         return __request(OpenAPI, {
             method: 'GET',
@@ -868,6 +871,7 @@ export class DefaultService {
                 'dateFrom': dateFrom,
                 'dateTo': dateTo,
                 'patientName': patientName,
+                'period': period,
             },
         });
     }
