@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ReportsService, type ReportDirectory, type ReportMetric, type ReportRow, type SourceDefinition } from "@/generated";
 import { apiErrorMessage } from "@/lib/api-error";
 import { readAuthSession } from "@/lib/auth-session";
+import { InjectableSaleAction } from "@/modules/catalog/injectable-sale-modal";
 import "@/services/api";
 import { EvidenceSearch } from "./evidence-search";
 
@@ -113,7 +114,7 @@ function AppointmentResults({ rows, start, end }: { rows: ReportRow[]; start: st
   </div>;
 }
 
-function ReportBrowser({ directory, clinic }: { directory: ReportDirectory; clinic: string }) {
+function ReportBrowser({ directory, clinic, canSellInjectable }: { directory: ReportDirectory; clinic: string; canSellInjectable: boolean }) {
   const [id, setId] = useState(directory.reports[0].id);
   const [from, setFrom] = useState(directory.today.slice(0, 7) + "-01");
   const [to, setTo] = useState(directory.today);
@@ -182,6 +183,7 @@ function ReportBrowser({ directory, clinic }: { directory: ReportDirectory; clin
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 id="report-title" className="text-xl font-semibold">{report.title}</h2>
         <div className="flex flex-wrap gap-2">
+          {canSellInjectable && report.group === "Injetáveis e protocolos" && <InjectableSaleAction today={directory.today} />}
           <button type="button" className="btn btn-ghost btn-sm" disabled={!rows?.length || exporting || result.isFetching} onClick={() => exportReport("pdf")}>Exportar PDF</button>
           <button type="button" className="btn btn-ghost btn-sm" disabled={!rows?.length || exporting || result.isFetching} onClick={() => exportReport("excel")}>Exportar Excel</button>
         </div>
@@ -210,12 +212,12 @@ function ReportBrowser({ directory, clinic }: { directory: ReportDirectory; clin
   </div>;
 }
 
-export function ReportsPanel() {
+export function ReportsPanel({ canSellInjectable = false }: { canSellInjectable?: boolean }) {
   const session = readAuthSession();
   const clinic = session?.clinicId ?? "";
   const owner = JSON.stringify([clinic, session?.email]);
   const directory = useQuery({ queryKey: ["report-directory", clinic], queryFn: () => ReportsService.reportsDirectory() });
   if (directory.isPending) return <p role="status">Carregando relatórios…</p>;
   if (directory.isError) return <p role="alert">Não foi possível abrir os relatórios. <button className="btn btn-ghost" onClick={() => directory.refetch()}>Tentar novamente</button></p>;
-  return <div className="grid gap-5"><ReportBrowser directory={directory.data} clinic={clinic} /><EvidenceSearch key={owner} owner={owner} /></div>;
+  return <div className="grid gap-5"><ReportBrowser directory={directory.data} clinic={clinic} canSellInjectable={canSellInjectable} /><EvidenceSearch key={owner} owner={owner} /></div>;
 }

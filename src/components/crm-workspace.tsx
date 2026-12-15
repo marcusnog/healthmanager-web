@@ -300,6 +300,7 @@ export function CrmWorkspace() {
   const authenticated = !!session;
   const canLoad = (...screens: string[]) => authenticated && (!session?.permissions?.some(p => p.startsWith("screen.")) || screens.some(screen => session.permissions.includes(`screen.${screen}`)));
   const hasPermission = (permission: string) => session?.permissions?.includes(permission) ?? false;
+  const canSellInjectable = hasPermission(Permissions.FinanceReceivablesManage);
 
   const isDoctor = session?.role === "Doctor";
   const patientsListQuery = useQuery({
@@ -650,7 +651,7 @@ export function CrmWorkspace() {
     if (!currentNav.length) return <p role="status">Nenhuma tela liberada. Solicite acesso ao administrador da clínica.</p>;
     switch (resolvedActiveSection) {
       case "relatorios":
-        return <ReportsPanel />;
+        return <ReportsPanel canSellInjectable={sessionRole === "Admin" && canSellInjectable} />;
       case "dashboard":
         return (
           <div className="dashboard-layout">
@@ -682,7 +683,7 @@ export function CrmWorkspace() {
       case "pacientes":
         return <PatientList {...patientListProps} />;
       case "produtos-pacotes":
-        return <CatalogManager />;
+        return <CatalogManager canSellInjectable={sessionRole === "Secretary" && canSellInjectable && canLoad("produtos-pacotes")} />;
 case "financeiro":
         return <FinancialOverview key="receivables" {...financialOverviewProps} initialTab="receivables" permissions={sessionPermissions} />;
       case "financeiro-pagar":

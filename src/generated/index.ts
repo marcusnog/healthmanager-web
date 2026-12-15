@@ -112,6 +112,7 @@ export type { ReportMetric } from './models/ReportMetric';
 export type { ReportResult } from './models/ReportResult';
 export type { ReportRow } from './models/ReportRow';
 export type { SaveClinicalCatalogRequest } from './models/SaveClinicalCatalogRequest';
+export type { SellInjectableRequest } from './models/SellInjectableRequest';
 export type { SendWhatsAppMessageRequest } from './models/SendWhatsAppMessageRequest';
 export type { SettlementResponse } from './models/SettlementResponse';
 export type { SourceDefinition } from './models/SourceDefinition';

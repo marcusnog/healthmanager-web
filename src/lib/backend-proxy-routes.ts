@@ -54,6 +54,7 @@ const frontendRoutes = {
   "/patients/{id}/documents/upload": "POST",
   "/patients/{patientId}/applications": "GET POST",
   "/patients/{patientId}/applications/balance": "GET POST",
+  "/patients/{patientId}/applications/injectable-sales": "POST",
   "/patients/{patientId}/care/{source}": "GET",
   "/patients/{patientId}/care/{source}/{id}": "PUT",
   "/patients/{patientId}/clinical-entries": "GET",

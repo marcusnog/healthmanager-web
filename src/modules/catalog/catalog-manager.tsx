@@ -5,10 +5,11 @@ import { Modal } from "@/components/ui/modal";
 import { apiErrorMessage } from "@/lib/api-error";
 import { formatCurrency } from "@/lib/formatters";
 import { DefaultService } from "@/services/api";
+import { InjectableSaleAction } from "./injectable-sale-modal";
 
 type PackageLine = { productId: string; applicationCount: number };
 
-export function CatalogManager() {
+export function CatalogManager({ canSellInjectable = false }: { canSellInjectable?: boolean }) {
   const queryClient = useQueryClient();
   const productsQuery = useQuery({ queryKey: ["products"], queryFn: () => DefaultService.productsList(1, 100) });
   const packagesQuery = useQuery({ queryKey: ["packages"], queryFn: () => DefaultService.packagesList(1, 100) });
@@ -66,7 +67,8 @@ export function CatalogManager() {
     <CatalogPanel title="Produtos" count={products.length} action="Novo produto" onAction={() => showProduct()} loading={productsQuery.isLoading}>
       {products.map(item => <CatalogRow key={item.id} title={item.name ?? "Produto"} subtitle={`${formatCurrency(item.price ?? 0)} · ${item.applicationCount ?? 1} aplicação(ões)`} onEdit={() => showProduct(item)} onDelete={() => item.id && confirm("Excluir este produto?") && removeProduct.mutate(item.id)} />)}
     </CatalogPanel>
-    <CatalogPanel title="Pacotes" count={packages.length} action="Novo pacote" onAction={() => showPackage()} loading={packagesQuery.isLoading}>
+    <CatalogPanel title="Pacotes" count={packages.length} action="Novo pacote" onAction={() => showPackage()} loading={packagesQuery.isLoading}
+      extraAction={canSellInjectable && <InjectableSaleAction />}>
       {packages.map(item => <CatalogRow key={item.id} title={item.name ?? "Pacote"} subtitle={`${formatCurrency(item.price ?? 0)} · ${item.items?.length ?? 0} produto(s)`} onEdit={() => showPackage(item)} onDelete={() => item.id && confirm("Excluir este pacote?") && removePackage.mutate(item.id)} />)}
     </CatalogPanel>
     {productOpen && <Modal title={editingProduct ? "Editar produto" : "Novo produto"} onClose={() => setProductOpen(false)}>
@@ -96,8 +98,8 @@ export function CatalogManager() {
   </div>;
 }
 
-function CatalogPanel({ title, count, action, onAction, loading, children }: { title: string; count: number; action: string; onAction: () => void; loading: boolean; children: React.ReactNode }) {
-  return <section className="panel rounded-lg p-5 md:p-6"><div className="section-heading"><div><h3 className="text-base font-semibold">{title}</h3><p className="mt-1 text-sm text-[var(--muted)]">{count} cadastrado(s)</p></div><button className="btn btn-primary btn-sm" type="button" onClick={onAction}>{action}</button></div>{loading ? <p className="mt-5 text-sm text-[var(--muted)]">Carregando...</p> : <div className="stack-list mt-5">{children}</div>}</section>;
+function CatalogPanel({ title, count, action, onAction, loading, children, extraAction }: { title: string; count: number; action: string; onAction: () => void; loading: boolean; children: React.ReactNode; extraAction?: React.ReactNode }) {
+  return <section className="panel rounded-lg p-5 md:p-6"><div className="section-heading"><div><h3 className="text-base font-semibold">{title}</h3><p className="mt-1 text-sm text-[var(--muted)]">{count} cadastrado(s)</p></div><div className="flex flex-wrap gap-2">{extraAction}<button className="btn btn-primary btn-sm" type="button" onClick={onAction}>{action}</button></div></div>{loading ? <p className="mt-5 text-sm text-[var(--muted)]">Carregando...</p> : <div className="stack-list mt-5">{children}</div>}</section>;
 }
 function CatalogRow({ title, subtitle, onEdit, onDelete }: { title: string; subtitle: string; onEdit: () => void; onDelete: () => void }) {
   return <div className="data-card flex items-center justify-between gap-3"><div><p className="font-semibold">{title}</p><p className="text-sm text-[var(--muted)]">{subtitle}</p></div><div className="toolbar-inline"><button className="btn btn-ghost btn-sm" type="button" onClick={onEdit}>Editar</button><button className="btn btn-ghost btn-sm text-[var(--danger)]" type="button" onClick={onDelete}>Excluir</button></div></div>;

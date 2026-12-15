@@ -6,6 +6,8 @@ import type { GrantApplicationBalanceRequest } from '../models/GrantApplicationB
 import type { PatientApplicationBalanceResponse } from '../models/PatientApplicationBalanceResponse';
 import type { PatientApplicationRequest } from '../models/PatientApplicationRequest';
 import type { PatientApplicationResponse } from '../models/PatientApplicationResponse';
+import type { ReceivableResponse } from '../models/ReceivableResponse';
+import type { SellInjectableRequest } from '../models/SellInjectableRequest';
 import type { CancelablePromise } from '../core/CancelablePromise';
 import { OpenAPI } from '../core/OpenAPI';
 import { request as __request } from '../core/request';
@@ -44,6 +46,33 @@ export class PatientApplicationsService {
             },
             body: requestBody,
             mediaType: 'application/json',
+        });
+    }
+    /**
+     * @param patientId
+     * @param requestBody
+     * @returns ReceivableResponse Pending receivable for a new sale, or the existing receivable on an identical retry.
+     * @throws ApiError
+     */
+    public static patientApplicationsSellInjectable(
+        patientId: string,
+        requestBody: SellInjectableRequest,
+    ): CancelablePromise<ReceivableResponse> {
+        return __request(OpenAPI, {
+            method: 'POST',
+            url: '/patients/{patientId}/applications/injectable-sales',
+            path: {
+                'patientId': patientId,
+            },
+            body: requestBody,
+            mediaType: 'application/json',
+            errors: {
+                400: `Invalid product, due date or sale identifier.`,
+                401: `Authentication required.`,
+                403: `Requires ClinicAdminOrSecretary, FinanceReceivablesManage and access to Produtos e pacotes.`,
+                404: `Active patient or product not found in the clinic.`,
+                409: `Sale identifier was already used with different inputs, its receivable is unavailable, or the confirmed catalog terms have changed.`,
+            },
         });
     }
     /**
