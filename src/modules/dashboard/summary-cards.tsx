@@ -34,7 +34,7 @@ function AlertIcon() {
   );
 }
 
-const CARDS = (data: DashboardSummaryResponse) => [
+const CARDS = (data: DashboardSummaryResponse, showRevenue: boolean) => [
   {
     label: "Consultas hoje",
     value: String(data.appointmentsToday ?? 0),
@@ -51,14 +51,14 @@ const CARDS = (data: DashboardSummaryResponse) => [
     colorBg: "var(--surface-success)",
     icon: <CheckIcon />,
   },
-  {
+  ...(showRevenue ? [{
     label: "Receita mensal",
     value: formatCurrency(data.monthlyRevenue ?? 0),
     sub: "acumulado no mês",
     color: "var(--accent)",
     colorBg: "var(--accent-soft)",
     icon: <TrendUpIcon />,
-  },
+  }] : []),
   {
     label: "No-show estimado",
     value: formatPercent(data.noShowRate ?? 0),
@@ -69,8 +69,8 @@ const CARDS = (data: DashboardSummaryResponse) => [
   },
 ];
 
-export function SummaryCards({ data }: { readonly data: DashboardSummaryResponse }) {
-  const cards = CARDS(data);
+export function SummaryCards({ data, showRevenue }: { readonly data: DashboardSummaryResponse; readonly showRevenue: boolean }) {
+  const cards = CARDS(data, showRevenue);
 
   return (
     <div className="card-grid">

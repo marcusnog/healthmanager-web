@@ -410,10 +410,12 @@ export function CrmWorkspace() {
     queryFn: () => availabilitiesList(availPage, 50, availDoctorId),
     enabled: canLoad("agenda-medicos"),
   });
+  const canViewSummary = session?.role !== "Secretary" && hasPermission(Permissions.FinanceSummaryView);
+  const canLoadClinicSummary = canViewSummary && !isDoctor && canLoad("financeiro");
   const financialSummaryQuery = useQuery({
     queryKey: ["financial-summary", paymentDestinationBank],
     queryFn: () => financialSummary(paymentDestinationBank),
-    enabled: !isDoctor && hasPermission(Permissions.FinanceSummaryView) && canLoad("financeiro"),
+    enabled: canLoadClinicSummary,
   });
 
   const paymentIntentsQuery = useQuery({
@@ -552,7 +554,7 @@ export function CrmWorkspace() {
     onExpenseStatusChange: handleExpenseStatusChange,
     onExpenseDateFromChange: handleExpenseDateFromChange,
     onExpenseDateToChange: handleExpenseDateToChange,
-    summary: financialSummaryQuery.data ?? { totalReceived: 0, totalExpenses: 0, balance: 0, grossReceived: 0, professionalLiability: 0, ownerReceivable: 0 },
+    summary: canLoadClinicSummary ? financialSummaryQuery.data : undefined,
     expenseCategories: expenseCategoriesQuery.data?.items ?? [],
     onManageExpenseCategories: () => setActiveSection("categorias-despesa" as Section),
     paymentIntents: paymentIntentsQuery.data?.items ?? [],
@@ -655,7 +657,7 @@ export function CrmWorkspace() {
       case "dashboard":
         return (
           <div className="dashboard-layout">
-            {summaryQuery.data && <SummaryCards data={summaryQuery.data} />}
+            {summaryQuery.data && <SummaryCards data={summaryQuery.data} showRevenue={canViewSummary} />}
             <div className="dashboard-grid-main">
               <AppointmentBoard {...appointmentBoardProps} />
               <DashboardRightRail

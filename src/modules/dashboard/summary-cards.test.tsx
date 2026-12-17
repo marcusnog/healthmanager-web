@@ -4,7 +4,7 @@ import { SummaryCards } from "@/modules/dashboard/summary-cards";
 describe("SummaryCards", () => {
   it("formats dashboard values in pt-BR", () => {
     render(
-      <SummaryCards
+      <SummaryCards showRevenue
         data={{
           appointmentsToday: 18,
           confirmedToday: 13,
