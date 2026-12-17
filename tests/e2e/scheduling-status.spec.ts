@@ -4,6 +4,7 @@ test.use({ timezoneId: "America/Sao_Paulo" });
 
 for (const width of [1280, 768, 390]) {
   test(`corrects status and expands simultaneous appointments at ${width}px`, async ({ page }) => {
+    const notes = "Trazer os exames anteriores e a lista de medicamentos para a consulta.";
     await page.setViewportSize({ width, height: width === 1280 ? 720 : 900 });
     await page.addInitScript(() => localStorage.setItem("healthmanager.auth", JSON.stringify({
       accessToken: "mock-token", refreshToken: "mock-refresh", expiresAt: new Date(Date.now() + 3600_000).toISOString(),
@@ -11,7 +12,7 @@ for (const width of [1280, 768, 390]) {
       session: { name: "Admin Teste", role: "Admin", clinicName: "Clinica Teste", permissions: [] },
     })));
     const appointments = [
-      { id: "appointment-1", patientId: "patient-1", doctorId: "doctor-1", startAt: "2026-10-03T15:00:00Z", endAt: "2026-10-03T15:30:00Z", status: "Scheduled", type: "Consulta", amount: 180 },
+      { id: "appointment-1", patientId: "patient-1", doctorId: "doctor-1", startAt: "2026-10-03T15:00:00Z", endAt: "2026-10-03T15:30:00Z", status: "Scheduled", type: "Consulta", amount: 180, notes },
       { id: "appointment-2", patientId: "patient-2", doctorId: "doctor-1", startAt: "2026-10-03T15:00:00Z", endAt: "2026-10-03T15:30:00Z", status: "Scheduled", type: "Consulta", amount: 180 },
       { id: "appointment-3", patientId: "patient-3", doctorId: "doctor-2", startAt: "2026-10-03T10:00:00Z", endAt: "2026-10-03T10:30:00Z", status: "Confirmed", type: "Consulta", amount: 180 },
       { id: "appointment-4", patientId: "patient-4", doctorId: "doctor-4", startAt: "2026-10-03T21:00:00Z", endAt: "2026-10-03T22:00:00Z", status: "Confirmed", type: "Consulta", amount: 180 },
@@ -44,6 +45,7 @@ for (const width of [1280, 768, 390]) {
       }
       const week = page.getByLabel("Agenda semanal");
       await expect(week.getByRole("button", { name: "Editar consulta de Marina Souza", exact: true })).toHaveCount(1);
+      await expect(week.getByText(notes)).toBeVisible();
       expect(await week.evaluate(element => {
         const columns = Array.from(element.children);
         return columns.length === 7 && columns.every(column => {
@@ -65,15 +67,19 @@ for (const width of [1280, 768, 390]) {
       await week.screenshot({ path: `${test.info().outputDir}/week-${section}-${width}.png`, animations: "disabled" });
       await week.getByRole("button", { name: "Editar consulta de Marina Souza", exact: true }).click();
       await expect(page.getByRole("heading", { name: "Editar consulta" })).toBeVisible();
+      await expect(page.getByLabel("Observacoes")).toHaveValue(notes);
       await page.getByRole("button", { name: "Cancelar", exact: true }).click();
     }
     await page.getByRole("button", { name: "Mes", exact: true }).click();
     const month = page.getByLabel("Agenda mensal");
+    await expect(month.getByText(notes)).toBeVisible();
     expect(await month.evaluate(element => element.scrollWidth <= element.clientWidth + 1 && element.scrollHeight <= element.clientHeight + 1)).toBe(true);
     await page.getByRole("button", { name: "Dia", exact: true }).click();
     const status = page.getByRole("combobox", { name: "Alterar status de Marina Souza" });
     await expect(status).toHaveValue("Scheduled");
     const ruler = page.getByLabel("Regua de horarios do dia");
+    await expect(ruler.getByRole("button", { name: /^Editar consulta: Marina Souza/ })).toHaveAccessibleDescription(notes);
+    await expect(page.locator("article").getByText(notes)).toBeVisible();
     await ruler.scrollIntoViewIfNeeded();
     expect(await ruler.evaluate(element => element.scrollHeight <= element.clientHeight + 1)).toBe(true);
     expect(await ruler.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);

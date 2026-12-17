@@ -470,13 +470,13 @@ describe("CrmWorkspace", () => {
 
     renderWithProviders(<CrmWorkspace />);
 
-    expect(await screen.findByText("Agenda de hoje")).toBeVisible();
+    expect(await screen.findByText("Agenda de hoje", { selector: "article .agenda-notes span" })).toBeVisible();
 
     fireEvent.change(screen.getByLabelText("Data da agenda"), {
       target: { value: "2026-05-08" },
     });
 
-    expect(await screen.findByText("Agenda de amanha")).toBeVisible();
+    expect(await screen.findByText("Agenda de amanha", { selector: "article .agenda-notes span" })).toBeVisible();
     expect(appointmentsList).toHaveBeenCalledWith(1, 10, "2026-05-08", undefined, undefined);
   });
 

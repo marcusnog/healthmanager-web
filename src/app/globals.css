@@ -66,6 +66,12 @@
   --status-noshow-color: #ef4444;
   --status-inprogress-bg: rgba(202, 138, 4, 0.1);
   --status-inprogress-color: #a16207;
+  --agenda-scheduled: var(--brand-strong);
+  --agenda-confirmed: #1d4ed8;
+  --agenda-inprogress: #854d0e;
+  --agenda-completed: #15803d;
+  --agenda-cancelled: #4b5563;
+  --agenda-noshow: #b91c1c;
   --status-paid-bg: rgba(22, 163, 74, 0.1);
   --status-paid-color: #16a34a;
   --status-partial-bg: rgba(99, 102, 241, 0.1);
@@ -1676,8 +1682,9 @@ textarea.input-field {
   }
 }
 
-.week-appointment .status-badge {
+.status-badge.agenda-status {
   display: block;
+  width: fit-content;
   max-width: 100%;
   overflow: hidden;
   white-space: nowrap;
@@ -1686,7 +1693,133 @@ textarea.input-field {
   font-size: 0.625rem;
 }
 
-.week-appointment .status-badge::before {
-  display: inline-block;
-  margin-right: 0.25rem;
+.status-badge.agenda-status::before {
+  display: none;
+}
+
+.agenda-notes {
+  min-width: 0;
+  border-radius: 0.25rem;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+.agenda-notes-detail {
+  display: block;
+  margin-top: 0.5rem;
+  padding: 0.5rem;
+  line-height: 1.25rem;
+  white-space: pre-wrap;
+}
+
+.agenda-notes-preview {
+  display: -webkit-box;
+  margin-top: 0.25rem;
+  padding-inline: 0.25rem;
+  overflow: hidden;
+  line-height: 1rem;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.agenda-month-card,
+.week-appointment {
+  container-type: inline-size;
+}
+
+@container (max-width: 64px) {
+  .agenda-month-card .agenda-notes strong,
+  .week-appointment .agenda-notes strong {
+    display: none;
+  }
+}
+
+.agenda-time-card {
+  container: agenda-time / size;
+}
+
+.agenda-time-content,
+.agenda-time-patient {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 0.25rem;
+}
+
+.agenda-time-content {
+  height: 100%;
+}
+
+.agenda-time-patient {
+  flex: 1 1 0;
+}
+
+.agenda-time-start,
+.agenda-time-status,
+.agenda-time-notes {
+  display: none;
+}
+
+@container agenda-time (min-width: 100px) {
+  .agenda-time-notes {
+    display: block;
+    flex: 1 1 0;
+    padding-inline: 0.125rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .agenda-time-notes strong {
+    display: none;
+  }
+}
+
+@container agenda-time (min-height: 26px) {
+  .agenda-time-content {
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: center;
+    gap: 0.125rem;
+  }
+
+  .agenda-time-patient,
+  .agenda-time-notes {
+    flex: none;
+  }
+
+  .agenda-time-notes {
+    display: block;
+    padding-inline: 0.125rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .agenda-time-notes strong {
+    display: inline;
+  }
+}
+
+@container agenda-time (min-height: 40px) {
+  .agenda-time-status {
+    display: block;
+  }
+}
+
+@container agenda-time (min-height: 52px) {
+  .agenda-time-notes {
+    display: -webkit-box;
+    white-space: normal;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+}
+
+@container agenda-time (min-width: 120px) and (min-height: 26px) {
+  .agenda-time-start {
+    display: block;
+  }
 }

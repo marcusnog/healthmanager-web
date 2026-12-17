@@ -204,14 +204,43 @@ describe("AppointmentBoard", () => {
       view.rerender(<AppointmentBoard {...baseProps} appointments={[{ ...appointment, status }]} />);
       const block = within(screen.getByLabelText("Regua de horarios do dia")).getByRole("button");
       const variant = status.toLowerCase();
-      const background = status === "Scheduled" ? "var(--brand-strong)" : `var(--status-${variant}-color)`;
-      const foreground = status === "Completed" || status === "NoShow" ? "var(--surface-inverse)" : "var(--surface)";
+      const background = `var(--agenda-${variant})`;
+      const foreground = "var(--surface)";
       expect(block.style.backgroundColor).toBe(background);
       expect(block.style.borderColor).toBe(background);
       expect(block.style.color).toBe(foreground);
       const card = screen.getByText("Marina Souza", { selector: "article span" }).closest("article")!;
       expect(card.style.backgroundColor).toBe(background);
       expect(card.style.color).toBe(foreground);
+    }
+  });
+
+  it.each(["day", "week", "month"] as const)("shows appointment notes on each %s calendar card", (viewMode) => {
+    const notes = "Trazer os resultados dos exames anteriores e a lista de medicamentos.";
+    const { container } = renderWithProviders(
+      <AppointmentBoard
+        {...baseProps}
+        appointmentViewMode={viewMode}
+        appointmentDateFrom="2026-05-01"
+        appointmentDateTo="2026-05-31"
+        appointments={[
+          { id: "with-notes", patientId: "patient-1", doctorId: "doctor-1", startAt: "2026-05-07T11:00:00Z", endAt: "2026-05-07T11:30:00Z", status: "Confirmed", notes },
+          { id: "without-notes", patientId: "patient-1", doctorId: "doctor-1", startAt: "2026-05-07T12:00:00Z", status: "Cancelled", notes: "  " },
+        ]}
+      />,
+    );
+    const cards = container.querySelectorAll('[data-appointment-id="with-notes"]');
+    expect(cards).toHaveLength(viewMode === "day" ? 2 : 1);
+    for (const card of cards) {
+      expect(within(card as HTMLElement).getByTitle(notes)).toHaveTextContent(notes);
+    }
+    expect(screen.getAllByTitle(notes)).toHaveLength(cards.length);
+    expect(container.querySelector('[data-appointment-id="without-notes"] .agenda-notes')).toBeNull();
+    if (viewMode === "day") {
+      const slot = within(screen.getByLabelText("Regua de horarios do dia")).getByRole("button", { name: /Confirmado/ });
+      expect(slot).toHaveAccessibleDescription(notes);
+      fireEvent.click(slot);
+      expect(within(screen.getByRole("dialog")).getByLabelText("Observacoes")).toHaveValue(notes);
     }
   });
 
