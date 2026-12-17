@@ -1,14 +1,11 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 import { formatCurrency, formatTime } from "@/lib/formatters";
 import { DefaultService } from "@/services/api";
-import {
-  StatusBadge,
-  resolveAppointmentStatus,
-} from "@/components/ui/status-badge";
+import { resolveAppointmentStatus } from "@/components/ui/status-badge";
 import { Modal } from "@/components/ui/modal";
 import { Field } from "@/components/ui/field";
 import { cn } from "@/lib/cn";
@@ -67,17 +64,6 @@ function toLocalDateTime(value: string) {
     .slice(0, 16);
 }
 
-function statusBorderClass(status?: string) {
-  switch (resolveAppointmentStatus(status)) {
-    case "confirmed": return "appt-confirmed";
-    case "cancelled": return "appt-cancelled";
-    case "noshow": return "appt-noshow";
-    case "inprogress": return "appt-inprogress";
-    case "completed": return "appt-completed";
-    default: return "appt-scheduled";
-  }
-}
-
 const STATUS_FILTERS = [
   { key: undefined, label: "Todos" },
   { key: "Scheduled" as const, label: "Agendado" },
@@ -90,6 +76,10 @@ const STATUS_FILTERS = [
 
 const WEEKDAY_NAMES = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sab"];
 const MONTH_NAMES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+
+function appointmentStatusLabel(status?: string) {
+  return STATUS_FILTERS.find(({ key }) => key && key.toLowerCase() === status?.toLowerCase())?.label ?? "Agendado";
+}
 
 function getWeekDays(from: string): string[] {
   const days: string[] = [];
@@ -136,19 +126,34 @@ function commitmentTitle(block: DoctorScheduleBlock) {
 
 function appointmentColorStyle(status?: string, filled = false) {
   const variant = resolveAppointmentStatus(status);
+  const color = `var(--agenda-${variant})`;
   if (filled) {
-    const background = variant === "scheduled" ? "var(--brand-strong)" : `var(--status-${variant}-color)`;
     return {
-      backgroundColor: background,
-      borderColor: background,
-      color: variant === "completed" || variant === "noshow" ? "var(--surface-inverse)" : "var(--surface)",
+      backgroundColor: color,
+      borderColor: color,
+      color: "var(--surface)",
     };
   }
   return {
-    backgroundColor: variant === "scheduled" ? "var(--brand-wash)" : `var(--status-${variant}-bg)`,
-    borderColor: variant === "scheduled" ? "var(--brand)" : `var(--status-${variant}-color)`,
+    backgroundColor: `color-mix(in srgb, ${color} 16%, var(--surface))`,
+    borderColor: color,
     color: "var(--ink)",
   };
+}
+
+function AppointmentNotes({ notes, className, textId }: { notes?: string | null; className: string; textId?: string }) {
+  const content = notes?.trim();
+  if (!content) return null;
+  return (
+    <span className={cn("agenda-notes", className)} title={content}>
+      <strong>Observações: </strong><span id={textId}>{content}</span>
+    </span>
+  );
+}
+
+function AppointmentStatus({ status }: { status?: string }) {
+  const label = appointmentStatusLabel(status);
+  return <span className="status-badge agenda-status" style={appointmentColorStyle(status, true)} title={label}>{label}</span>;
 }
 
 export function AppointmentBoard({
@@ -861,13 +866,12 @@ export function AppointmentBoard({
               appointments.map((appointment) => {
                 const patient = patientMap[appointment.patientId ?? ""];
                 const doctor = doctorMap[appointment.doctorId ?? ""];
-                const statusVariant = resolveAppointmentStatus(appointment.status);
                 const isProcessing = processingAppointmentId === appointment.id;
                 const receivable = receivableMap[appointment.id ?? ""];
 
                 return (
                   <article
-                    className={cn("data-card appt-card", statusBorderClass(appointment.status))}
+                    className="data-card appt-card"
                     style={appointmentColorStyle(appointment.status, true)}
                     key={appointment.id ?? appointment.startAt ?? appointment.notes}
                     data-appointment-id={appointment.id}
@@ -886,9 +890,6 @@ export function AppointmentBoard({
                             {appointment.type ? <span>{appointment.type}</span> : null}
                             <span>{formatCurrency(appointment.amount ?? 0)}</span>
                           </div>
-                          {appointment.notes ? (
-                            <p className="mt-1 text-xs leading-5">{appointment.notes}</p>
-                          ) : null}
                         </div>
                       </div>
                       <div className="flex items-start gap-2 rounded-md bg-[var(--surface)] p-1">
@@ -897,10 +898,11 @@ export function AppointmentBoard({
                             {appointment.source}
                           </span>
                         )}
-                        <StatusBadge variant={statusVariant} />
+                        <AppointmentStatus status={appointment.status} />
                       </div>
                     </div>
 
+                    <AppointmentNotes notes={appointment.notes} className="agenda-notes-detail" />
                     <div className="toolbar-inline mt-3 rounded-md bg-[var(--surface)] p-2 text-[var(--ink)]">
                       <label className="flex flex-wrap items-center gap-2 text-sm font-medium">
                         Alterar status
@@ -983,6 +985,7 @@ function DailyTimeRuler({ appointments, blocks, onBlockClick, appointmentDate, p
   onEdit: (appointment: AppointmentResponse) => void;
 }) {
   const [now, setNow] = useState(() => new Date());
+  const notesIdPrefix = useId();
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 60_000);
     return () => window.clearInterval(timer);
@@ -1054,13 +1057,18 @@ function DailyTimeRuler({ appointments, blocks, onBlockClick, appointmentDate, p
               });
               return placements.map(({ apt, lane, duration }) => {
                 const patient = patientMap[apt.patientId ?? ""];
-                const label = `${patient?.name ?? apt.patientName ?? "Paciente"}, ${formatTime(apt.startAt!)}${apt.endAt ? ` - ${formatTime(apt.endAt)}` : ""}, ${STATUS_FILTERS.find(status => status.key === apt.status)?.label ?? "Agendado"}`;
-                return <button type="button" key={apt.id} data-appointment-id={apt.id} aria-label={`Editar consulta: ${label}`} title={label} onClick={() => onEdit(apt)} className="@container absolute flex flex-col justify-center overflow-hidden rounded-sm border px-1.5 text-left text-xs leading-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]" style={{ ...appointmentColorStyle(apt.status, true), fontSize: "12px", lineHeight: "12px", top: position(minutes(apt.startAt!)), height: `calc(${duration / (end - start) * 100}% - 2px)`, left: `calc(${lane / laneEnds.length * 100}% + 3px)`, width: `calc(${100 / laneEnds.length}% - 6px)` }}>
-                  <span className="flex w-full min-w-0 shrink-0 items-center gap-1">
-                    <strong className="min-w-0 flex-1 truncate">{patient?.name ?? apt.patientName ?? "Paciente"}</strong>
-                    <span className="hidden shrink-0 tabular-nums @[120px]:inline">{formatTime(apt.startAt!)}</span>
+                const statusLabel = appointmentStatusLabel(apt.status);
+                const notesId = apt.notes?.trim() ? `${notesIdPrefix}-${apt.id ?? `${column.id}-${apt.startAt}-${lane}`}` : undefined;
+                const label = `${patient?.name ?? apt.patientName ?? "Paciente"}, ${formatTime(apt.startAt!)}${apt.endAt ? ` - ${formatTime(apt.endAt)}` : ""}, ${statusLabel}`;
+                return <button type="button" key={apt.id} data-appointment-id={apt.id} aria-label={`Editar consulta: ${label}`} aria-describedby={notesId} title={[label, apt.notes?.trim()].filter(Boolean).join("\n")} onClick={() => onEdit(apt)} className="agenda-time-card absolute overflow-hidden rounded-sm border px-1.5 text-left text-xs leading-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]" style={{ ...appointmentColorStyle(apt.status, true), fontSize: "12px", lineHeight: "12px", top: position(minutes(apt.startAt!)), height: `calc(${duration / (end - start) * 100}% - 2px)`, left: `calc(${lane / laneEnds.length * 100}% + 3px)`, width: `calc(${100 / laneEnds.length}% - 6px)` }}>
+                  <span className="agenda-time-content">
+                    <span className="agenda-time-patient">
+                      <strong className="min-w-0 flex-1 truncate">{patient?.name ?? apt.patientName ?? "Paciente"}</strong>
+                      <span className="agenda-time-start shrink-0 tabular-nums">{formatTime(apt.startAt!)}</span>
+                    </span>
+                    <AppointmentNotes notes={apt.notes} className="agenda-time-notes" textId={notesId} />
+                    <span className="agenda-time-status truncate">{apt.endAt ? `Ate ${formatTime(apt.endAt)} / ` : ""}{statusLabel}</span>
                   </span>
-                  {duration >= 60 ? <span className="mt-0.5 block shrink-0 truncate">{apt.endAt ? `Ate ${formatTime(apt.endAt)} / ` : ""}{STATUS_FILTERS.find(status => status.key === apt.status)?.label ?? "Agendado"}</span> : null}
                 </button>;
               });
             })}
@@ -1204,12 +1212,14 @@ function MonthGrid({ appointments, blocks, patientMap, doctorMap, monthDays, tod
         <span className={cn("text-base font-bold", day === todayDate ? "text-[var(--brand-strong)]" : "text-[var(--ink)]")}>{Number(day.slice(-2))}</span>
         <span className={cn("mt-1 block min-w-0 truncate text-xs", items.length ? "font-semibold text-[var(--ink)]" : "text-[var(--muted)]")}>{items.length ? `${items.length} consulta${items.length === 1 ? "" : "s"}` : "Livre"}</span>
         {commitments.length ? <span className="mt-1 block min-w-0 truncate text-xs text-[var(--muted)]" data-commitment-count={commitments.length}>{commitments.length} compromisso{commitments.length === 1 ? "" : "s"}</span> : null}
-        <span className="mt-2 hidden space-y-2 sm:block">
-          {items.slice(0, 2).map(apt => <span className="block rounded-sm border-l-[3px] px-1.5 py-1 text-xs leading-4" key={apt.id} data-appointment-id={apt.id} style={appointmentColorStyle(apt.status)} title={`${formatTime(apt.startAt ?? "")} - ${patientMap[apt.patientId ?? ""]?.name ?? apt.patientName ?? "Paciente"} - ${doctorMap[apt.doctorId ?? ""]?.name ?? "Medico"}`}>
-            <span className="block font-bold tabular-nums">{formatTime(apt.startAt ?? "")}</span>
+        <span className="mt-2 block min-w-0 space-y-2">
+          {items.slice(0, 2).map(apt => <span className="agenda-month-card block rounded-sm border-l-[3px] px-0.5 py-1 text-xs leading-4 sm:px-1.5" key={apt.id} data-appointment-id={apt.id} style={appointmentColorStyle(apt.status)} title={`${formatTime(apt.startAt ?? "")} - ${patientMap[apt.patientId ?? ""]?.name ?? apt.patientName ?? "Paciente"} - ${doctorMap[apt.doctorId ?? ""]?.name ?? "Medico"}`}>
+            <span className="block truncate font-bold tabular-nums">{formatTime(apt.startAt ?? "")}</span>
             <span className="block truncate font-medium">{patientMap[apt.patientId ?? ""]?.name ?? apt.patientName ?? "Paciente"}</span>
+            <AppointmentStatus status={apt.status} />
+            <AppointmentNotes notes={apt.notes} className="agenda-notes-preview" />
           </span>)}
-          {items.length > 2 ? <span className="block text-xs font-semibold text-[var(--brand-strong)]">+{items.length - 2} mais</span> : null}
+          {items.length > 2 ? <span className="block truncate text-xs font-semibold text-[var(--brand-strong)]">+{items.length - 2} mais</span> : null}
         </span>
       </button>;
     })}
@@ -1320,33 +1330,29 @@ function WeekGrid({
                 <div key={group[0].startAt ?? group[0].id} className="grid min-w-0 gap-1.5" style={{ gridTemplateColumns: `repeat(${group.length}, minmax(0, 1fr))` }}>
                   {group.map((apt) => {
                     const patient = patientMap[apt.patientId ?? ""];
-                    const statusVariant = resolveAppointmentStatus(apt.status);
-                    const isCancelled = statusVariant === "cancelled";
                     return (
                       <div
                         key={apt.id}
                         data-appointment-id={apt.id}
                         style={appointmentColorStyle(apt.status)}
-                        className={cn(
-                          "week-appointment min-w-0 rounded-md border bg-[var(--surface)] p-1.5 text-xs leading-tight transition-colors hover:bg-[var(--bg)]",
-                          isCancelled ? "border-[var(--border)] opacity-60" : statusBorderClass(apt.status),
-                        )}
+                        className="week-appointment min-w-0 rounded-md border border-l-[3px] p-1.5 text-xs leading-tight"
                       >
                         <div className="truncate font-semibold tabular-nums text-[var(--ink)]">
                           {formatTime(apt.startAt ?? "")}
                         </div>
-                        <div title={patient?.name ?? apt.patientName} className={cn("truncate", isCancelled ? "text-[var(--muted)]" : "text-[var(--ink)]")}>
+                        <div title={patient?.name ?? apt.patientName} className="truncate text-[var(--ink)]">
                           {patient?.name ?? apt.patientName ?? "—"}
                         </div>
                         <div title={doctorMap[apt.doctorId ?? ""]?.name} className="truncate text-[var(--muted)]">
                           {doctorMap[apt.doctorId ?? ""]?.name ?? "Medico nao informado"}
                         </div>
-                        <div title={STATUS_FILTERS.find(status => status.key === apt.status)?.label ?? "Agendado"} className="flex min-w-0 flex-wrap items-center gap-1">
-                          <StatusBadge variant={statusVariant} className="min-w-0 max-w-full [overflow-wrap:anywhere]" />
+                        <div className="flex min-w-0 flex-wrap items-center gap-1">
+                          <AppointmentStatus status={apt.status} />
                           {apt.source && apt.source !== "Internal" && (
                             <span className="min-w-0 text-[9px] font-semibold text-[var(--brand)] [overflow-wrap:anywhere]">{apt.source}</span>
                           )}
                         </div>
+                        <AppointmentNotes notes={apt.notes} className="agenda-notes-preview" />
                           <div className="mt-1 flex flex-wrap gap-2">
                             <button
                               aria-label={`Editar consulta de ${patient?.name ?? apt.patientName ?? "paciente"}`}
