@@ -524,6 +524,7 @@ describe("CrmWorkspace", () => {
 
     fireEvent.click(finance.getByRole("button", { name: "Contas a receber" }));
     expect((await screen.findAllByRole("heading", { name: "Contas a receber" })).length).toBeGreaterThan(0);
+    expect(await screen.findByText("Recebido dos pacientes")).toBeVisible();
     fireEvent.click(screen.getAllByRole("button", { name: "Repasses" })[1]);
     expect(await screen.findByRole("heading", { name: "Repasses aos profissionais" })).toBeVisible();
     fireEvent.click(finance.getByRole("button", { name: "Contas a pagar" }));
@@ -576,6 +577,13 @@ describe("CrmWorkspace", () => {
     expect(finance.getByRole("button", { name: "Contas a pagar" })).toBeVisible();
     expect(finance.getByRole("button", { name: "Categorias de despesa" })).toBeVisible();
     expect(finance.queryByRole("button", { name: "Repasses" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Receita mensal")).not.toBeInTheDocument();
+    fireEvent.click(finance.getByRole("button", { name: "Contas a receber" }));
+    expect(await screen.findByPlaceholderText("Todos os bancos")).toBeVisible();
+    for (const label of ["Recebido dos pacientes", "Receitas do mes", "Passivo profissionais", "A receber do CEO", "Despesas pagas no mes", "Resultado do mes"]) {
+      expect(screen.queryByText(label)).not.toBeInTheDocument();
+    }
+    expect(financialSummary).not.toHaveBeenCalled();
   });
 
   it("gates finance screens for a doctor with a partial permission set", async () => {

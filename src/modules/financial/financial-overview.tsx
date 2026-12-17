@@ -207,7 +207,7 @@ export function FinancialOverview({
   onExpenseStatusChange: (value: string | undefined) => void;
   onExpenseDateFromChange: (value: string | undefined) => void;
   onExpenseDateToChange: (value: string | undefined) => void;
-  summary: FinancialSummary;
+  summary: FinancialSummary | undefined;
   expenseCategories: ExpenseCategoryResponse[];
   onManageExpenseCategories: () => void;
   paymentIntents: PaymentIntentResponse[];
@@ -488,38 +488,40 @@ export function FinancialOverview({
             <span className="mb-2 block text-sm font-semibold">Banco para prestacao de contas</span>
             <input className="input-field" maxLength={100} placeholder="Todos os bancos" value={paymentDestinationBank ?? ""} onChange={(e) => onPaymentDestinationBankChange(e.target.value || undefined)} />
           </label>
-          <div className={cn("mb-5 grid gap-4 sm:grid-cols-2", activeTab === "settlements" ? "lg:grid-cols-4" : "lg:grid-cols-6")}>
-            <div className="rounded-lg border border-[var(--border)] bg-white p-4">
-              <p className="text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">Recebido dos pacientes</p>
-              <p className="mt-1 text-xl font-bold text-[var(--ink)]">{formatCurrency(summary.grossReceived ?? summary.totalReceived)}</p>
+          {summary && (
+            <div className={cn("mb-5 grid gap-4 sm:grid-cols-2", activeTab === "settlements" ? "lg:grid-cols-4" : "lg:grid-cols-6")}>
+              <div className="rounded-lg border border-[var(--border)] bg-white p-4">
+                <p className="text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">Recebido dos pacientes</p>
+                <p className="mt-1 text-xl font-bold text-[var(--ink)]">{formatCurrency(summary.grossReceived ?? summary.totalReceived)}</p>
+              </div>
+              <div className="rounded-lg border border-[var(--border)] bg-white p-4">
+                <p className="text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">Receitas do mes</p>
+                <p className="mt-1 text-xl font-bold text-green-600">{formatCurrency(summary.totalReceived)}</p>
+              </div>
+              <div className="rounded-lg border border-[var(--border)] bg-white p-4">
+                <p className="text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">Passivo profissionais</p>
+                <p className="mt-1 text-xl font-bold text-amber-600">{formatCurrency(summary.professionalLiability ?? 0)}</p>
+              </div>
+              <div className="rounded-lg border border-[var(--border)] bg-white p-4">
+                <p className="text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">A receber do CEO</p>
+                <p className="mt-1 text-xl font-bold text-blue-600">{formatCurrency(summary.ownerReceivable ?? 0)}</p>
+              </div>
+              {activeTab !== "settlements" && (
+                <>
+                  <div className="rounded-lg border border-[var(--border)] bg-white p-4">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">Despesas pagas no mes</p>
+                    <p className="mt-1 text-xl font-bold text-red-600">{formatCurrency(summary.totalExpenses)}</p>
+                  </div>
+                  <div className="rounded-lg border border-[var(--border)] bg-white p-4">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">Resultado do mes</p>
+                    <p className={cn("mt-1 text-xl font-bold", summary.balance >= 0 ? "text-green-600" : "text-red-600")}>
+                      {formatCurrency(summary.balance)}
+                    </p>
+                  </div>
+                </>
+              )}
             </div>
-            <div className="rounded-lg border border-[var(--border)] bg-white p-4">
-              <p className="text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">Receitas do mes</p>
-              <p className="mt-1 text-xl font-bold text-green-600">{formatCurrency(summary.totalReceived)}</p>
-            </div>
-            <div className="rounded-lg border border-[var(--border)] bg-white p-4">
-              <p className="text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">Passivo profissionais</p>
-              <p className="mt-1 text-xl font-bold text-amber-600">{formatCurrency(summary.professionalLiability ?? 0)}</p>
-            </div>
-            <div className="rounded-lg border border-[var(--border)] bg-white p-4">
-              <p className="text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">A receber do CEO</p>
-              <p className="mt-1 text-xl font-bold text-blue-600">{formatCurrency(summary.ownerReceivable ?? 0)}</p>
-            </div>
-            {activeTab !== "settlements" && (
-              <>
-                <div className="rounded-lg border border-[var(--border)] bg-white p-4">
-                  <p className="text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">Despesas pagas no mes</p>
-                  <p className="mt-1 text-xl font-bold text-red-600">{formatCurrency(summary.totalExpenses)}</p>
-                </div>
-                <div className="rounded-lg border border-[var(--border)] bg-white p-4">
-                  <p className="text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">Resultado do mes</p>
-                  <p className={cn("mt-1 text-xl font-bold", summary.balance >= 0 ? "text-green-600" : "text-red-600")}>
-                    {formatCurrency(summary.balance)}
-                  </p>
-                </div>
-              </>
-            )}
-          </div>
+          )}
         </>
       )}
 
@@ -1177,7 +1179,7 @@ export function FinancialOverview({
           <div className="section-heading">
             <div><h3 className="text-base font-semibold text-[var(--ink)]">Repasses aos profissionais</h3><p className="text-sm text-[var(--muted)]">Pagamento recebido − parcela da clinica = valor devido ao profissional. O repasse baixa esse passivo sem lancar despesa.</p></div>
             {canManageSettlements ? (
-              <button className="btn btn-brand-outline btn-sm" disabled={!summary.ownerReceivable || settleOwner.isPending} onClick={() => settleOwner.mutate()} type="button">Registrar acerto do CEO</button>
+              <button className="btn btn-brand-outline btn-sm" disabled={!summary?.ownerReceivable || settleOwner.isPending} onClick={() => settleOwner.mutate()} type="button">Registrar acerto do CEO</button>
             ) : null}
           </div>
           {feedback ? <p className="mb-3 text-sm text-[var(--muted)]">{feedback}</p> : null}
