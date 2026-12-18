@@ -897,11 +897,13 @@ export function FinancialOverview({
 
           {dateFrom && dateTo && dateFrom > dateTo && <p role="alert">A data final deve ser igual ou posterior à data inicial.</p>}
           {doctorView && (
-            <dl className="my-4 grid gap-3 sm:grid-cols-3" aria-label="Totais do período">
+            <dl className="my-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5" aria-label="Totais do período">
               {([
-                ["Faturamento total", periodTotals?.billed, "Valor das contas com vencimento no período"],
-                ["Recebidos", periodTotals?.received, "Pagamentos efetuados no período"],
-                ["A receber", periodTotals?.outstanding, "Saldo atual das contas com vencimento no período"],
+                ["Faturamento do período", periodTotals?.billed, "Valor das contas com vencimento no período"],
+                ["Recebido das contas do período", periodTotals?.receivedFromDueAccounts, "Valor já pago das contas com vencimento no período"],
+                ["A receber dos pacientes", periodTotals?.outstanding, "Saldo em aberto das contas com vencimento no período"],
+                ["Entradas de caixa no período", periodTotals?.received, "Pagamentos efetuados no período, de qualquer vencimento"],
+                ["Repasse do período", periodTotals?.professionalPayoutOutstanding, "Valor ainda devido pela clínica ao médico, dos pagamentos do período"],
               ] as const).map(([label, amount, detail]) => (
                 <div key={label} className="rounded-lg border border-[var(--border)] p-4">
                   <dt className="text-sm font-semibold">{label}</dt>

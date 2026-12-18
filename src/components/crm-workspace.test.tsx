@@ -615,19 +615,23 @@ describe("CrmWorkspace", () => {
     receivablesList.mockImplementation(async (_page, _size, _status, from, to, _name, period) => ({
       items: [], total: 0, page: 1, pageSize: 5,
       periodTotals: period === "CurrentMonth"
-        ? { dateFrom: "2026-12-01", dateTo: "2026-12-31", billed: 450, received: 120, outstanding: 310 }
-        : { dateFrom: from, dateTo: to, billed: 200, received: 60, outstanding: 80 },
+        ? { dateFrom: "2026-12-01", dateTo: "2026-12-31", billed: 450, received: 120, outstanding: 310, receivedFromDueAccounts: 140, professionalPayoutOutstanding: 45 }
+        : { dateFrom: from, dateTo: to, billed: 200, received: 60, outstanding: 80, receivedFromDueAccounts: 120, professionalPayoutOutstanding: 25 },
     }));
     renderWithProviders(<CrmWorkspace />);
     const totals = await screen.findByLabelText("Totais do período");
     await waitFor(() => expect(totals).toHaveTextContent(/R\$\s*450,00/));
-    expect(totals).toHaveTextContent(/R\$\s*120,00/);
-    expect(totals).toHaveTextContent(/R\$\s*310,00/);
+    expect(screen.getByText("Faturamento do período").parentElement).toHaveTextContent(/R\$\s*450,00/);
+    expect(screen.getByText("Recebido das contas do período").parentElement).toHaveTextContent(/R\$\s*140,00/);
+    expect(screen.getByText("A receber dos pacientes").parentElement).toHaveTextContent(/R\$\s*310,00/);
+    expect(screen.getByText("Entradas de caixa no período").parentElement).toHaveTextContent(/R\$\s*120,00/);
+    expect(screen.getByText("Repasse do período").parentElement).toHaveTextContent(/R\$\s*45,00/);
     expect(screen.queryByText("Resultado do mes")).not.toBeInTheDocument();
     expect(financialSummary).not.toHaveBeenCalled();
     expect(screen.getByLabelText("Fim do período")).toHaveValue("2026-12-31");
     fireEvent.change(screen.getByLabelText("Início do período"), { target: { value: "2026-12-10" } });
     await waitFor(() => expect(totals).toHaveTextContent(/R\$\s*200,00/));
+    expect(screen.getByText("Repasse do período").parentElement).toHaveTextContent(/R\$\s*25,00/);
     expect(receivablesList).toHaveBeenCalledWith(1, 5, undefined, "2026-12-10", "2026-12-31", undefined, "Custom");
     fireEvent.click(screen.getByRole("button", { name: "Limpar datas" }));
     await waitFor(() => expect(receivablesList).toHaveBeenCalledWith(1, 5, undefined, undefined, undefined, undefined, "Custom"));
