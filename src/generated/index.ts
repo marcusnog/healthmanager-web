@@ -99,6 +99,7 @@ export { PaymentIntentResponse } from './models/PaymentIntentResponse';
 export type { PaymentResponse } from './models/PaymentResponse';
 export type { PlatformSubscriptionItem } from './models/PlatformSubscriptionItem';
 export type { PlatformSubscriptionsResponse } from './models/PlatformSubscriptionsResponse';
+export type { PlatformSubscriptionsSummary } from './models/PlatformSubscriptionsSummary';
 export type { ProductRequest } from './models/ProductRequest';
 export type { ProductResponse } from './models/ProductResponse';
 export type { ProfessionalSettlementItemResponse } from './models/ProfessionalSettlementItemResponse';

@@ -5,6 +5,9 @@
 export type PlatformSubscriptionItem = {
     id: string;
     stage: string;
+    /**
+     * Recorded payment timestamp for pending rows (signup creation fallback), or subscription creation timestamp for registered rows.
+     */
     recordedAt: string;
     plan: string;
     cycle: string;
@@ -14,5 +17,17 @@ export type PlatformSubscriptionItem = {
     currentPeriodEnd: string | null;
     cancelAtPeriodEnd: boolean;
     invitationStatus: string | null;
+    /**
+     * Stored signup creation timestamp for pending rows; null for registered rows.
+     */
+    signupCreatedAt?: string | null;
+    /**
+     * Last successful recorded invitation send for pending rows; does not guarantee email delivery. Null when absent or registered.
+     */
+    invitationSentAt?: string | null;
+    /**
+     * Stored invitation expiration timestamp for pending rows; null when absent or registered.
+     */
+    invitationExpiresAt?: string | null;
 };
 

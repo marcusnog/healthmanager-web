@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { PlatformSubscriptionItem } from "@/generated";
 import { renderWithProviders } from "@/test/render";
@@ -18,11 +18,19 @@ const registered: PlatformSubscriptionItem = {
   currentPeriodEnd: "2027-01-19T12:00:00Z", cancelAtPeriodEnd: true, invitationStatus: null,
 };
 
+function metricValue(label: string) {
+  const indicators = screen.getByRole("region", { name: "Indicadores filtrados" });
+  return within(indicators).getByText(label, { exact: true }).closest("div")?.querySelector("dd");
+}
+
 describe("painel de assinaturas da plataforma", () => {
   beforeEach(() => { listPlatformSubscriptions.mockReset(); });
 
   it("exibe dados do servidor, total filtrado, planos, ciclos, datas e convite", async () => {
-    listPlatformSubscriptions.mockResolvedValue({ items: [awaiting, registered], totalCount: 26, page: 1, pageSize: 20 });
+    listPlatformSubscriptions.mockResolvedValue({
+      items: [awaiting, registered], totalCount: 26, page: 1, pageSize: 20,
+      summary: { activeCount: 12, pendingRegistrationCount: 8, paymentIssueCount: 6 },
+    });
     const { queryClient } = renderWithProviders(<PlatformSubscriptionsPanel userId="platform-1"/>);
     const table = await screen.findByRole("table", { name: "Lista de assinaturas" });
     expect(within(table).getByText("a***@e***.test")).toBeVisible();
@@ -36,9 +44,66 @@ describe("painel de assinaturas da plataforma", () => {
     expect(within(table).getByText("Não se aplica")).toBeVisible();
     expect(within(table).queryByText("nao-mostrar@example.test")).not.toBeInTheDocument();
     expect(table.querySelector('time[datetime="2026-12-20T15:30:00Z"]')).toBeVisible();
-    expect(screen.getByText("26", { exact: true })).toBeVisible();
+    expect(metricValue("Total filtrado")).toHaveTextContent("26");
+    expect(metricValue("Ativas")).toHaveTextContent("12");
+    expect(metricValue("Aguardando cadastro")).toHaveTextContent("8");
+    expect(metricValue("Pendências de pagamento")).toHaveTextContent("6");
+    expect(screen.getByText(/Uma assinatura pode entrar em mais de um indicador/)).toBeVisible();
     expect(screen.getByText("Mostrando 1–2 de 26")).toBeVisible();
-    expect(queryClient.getQueryData(["platform-subscriptions", "platform-1", "all", 1])).toBeDefined();
+    expect(queryClient.getQueryData(["platform-subscriptions", "platform-1", "all", 1, "", "", "", ""])).toBeDefined();
+  });
+
+  it("abre os detalhes por etapa e ID, exibe marcos de São Paulo e devolve o foco sem consultar novamente", async () => {
+    const pending = { ...awaiting, id: registered.id, signupCreatedAt: "2026-12-19T02:00:00Z", invitationSentAt: "2026-12-20T16:45:00Z", invitationExpiresAt: "2026-12-22T02:15:00Z" };
+    listPlatformSubscriptions.mockResolvedValue({ items: [pending, registered], totalCount: 2, page: 1, pageSize: 20 });
+    renderWithProviders(<PlatformSubscriptionsPanel userId="platform-1"/>);
+    const table = await screen.findByRole("table");
+    const pendingButton = within(table).getAllByRole("button", { name: "Ver detalhes" })[0];
+    const registeredButton = within(table).getAllByRole("button", { name: "Ver detalhes" })[1];
+    fireEvent.click(pendingButton);
+    const details = screen.getByRole("dialog", { name: "Detalhes da assinatura" });
+    expect(within(details).getByRole("button", { name: "Fechar" })).toHaveFocus();
+    expect(details).toHaveTextContent("a***@e***.test");
+    expect(details).toHaveTextContent("Profissional");
+    expect(details).toHaveTextContent("Anual");
+    expect(details).toHaveTextContent("Ativa");
+    expect(details).toHaveTextContent("Aguardando cadastro");
+    expect(within(details).getByText("Início da inscrição").closest("div")).toHaveTextContent("18/12/2026, 23:00");
+    expect(within(details).getByText("Pagamento registrado").closest("div")).toHaveTextContent("20/12/2026, 12:30");
+    expect(within(details).getByText("Último envio bem-sucedido").closest("div")).toHaveTextContent("20/12/2026, 13:45");
+    expect(within(details).getByText("Validade do convite").closest("div")).toHaveTextContent("21/12/2026, 23:15");
+    expect(within(details).getByText("Status do convite").closest("div")).toHaveTextContent("Enviado");
+    expect(details).not.toHaveTextContent(registered.id);
+    fireEvent(details, new Event("cancel", { cancelable: true }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(pendingButton).toHaveFocus();
+    fireEvent.click(registeredButton);
+    const clinicDetails = screen.getByRole("dialog", { name: "Detalhes da assinatura" });
+    expect(clinicDetails).toHaveTextContent("Clínica fictícia");
+    expect(clinicDetails).not.toHaveTextContent("nao-mostrar@example.test");
+    expect(clinicDetails).not.toHaveTextContent("Status do convite");
+    expect(clinicDetails).toHaveTextContent("Assinatura cadastrada");
+    expect(clinicDetails).toHaveTextContent("Vigência até");
+    expect(clinicDetails).toHaveTextContent("Cancelamento agendado");
+    fireEvent.click(within(clinicDetails).getByRole("button", { name: "Fechar" }));
+    expect(registeredButton).toHaveFocus();
+    expect(listPlatformSubscriptions).toHaveBeenCalledOnce();
+  });
+
+  it("trata campos antigos ausentes e fecha os detalhes quando o registro desaparece", async () => {
+    const queryKey = ["platform-subscriptions", "platform-1", "all", 1, "", "", "", ""];
+    const oldResponse = { items: [awaiting], totalCount: 1, page: 1, pageSize: 20 };
+    listPlatformSubscriptions.mockResolvedValue(oldResponse);
+    const { queryClient } = renderWithProviders(<PlatformSubscriptionsPanel userId="platform-1"/>);
+    const button = await screen.findByRole("button", { name: "Ver detalhes" });
+    fireEvent.click(button);
+    const details = screen.getByRole("dialog", { name: "Detalhes da assinatura" });
+    expect(within(details).getAllByText("Não informado")).toHaveLength(3);
+    act(() => queryClient.setQueryData(queryKey, { ...oldResponse, items: [], totalCount: 0 }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    act(() => queryClient.setQueryData(queryKey, oldResponse));
+    expect(await screen.findByRole("button", { name: "Ver detalhes" })).toBeVisible();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
   it("reinicia página ao filtrar, consulta novamente ao atualizar e pagina o resultado", async () => {
@@ -59,14 +124,94 @@ describe("painel de assinaturas da plataforma", () => {
     fireEvent.click(screen.getByRole("button", { name: "Atualizar" }));
     await waitFor(() => expect(listPlatformSubscriptions).toHaveBeenCalledTimes(4));
     expect(listPlatformSubscriptions.mock.calls).toEqual([
-      [undefined, 1, 20], [undefined, 2, 20], ["pending", 1, 20], ["pending", 1, 20],
+      [undefined, 1, 20, undefined, undefined, undefined, undefined],
+      [undefined, 2, 20, undefined, undefined, undefined, undefined],
+      ["pending", 1, 20, undefined, undefined, undefined, undefined],
+      ["pending", 1, 20, undefined, undefined, undefined, undefined],
     ]);
+  });
+
+  it("aplica busca somente ao enviar, combina filtros, reinicia paginação e preserva a etapa ao limpar", async () => {
+    listPlatformSubscriptions.mockImplementation((_stage, page) => Promise.resolve({
+      items: [registered], totalCount: 21, page, pageSize: 20,
+      summary: { activeCount: 0, pendingRegistrationCount: 0, paymentIssueCount: 21 },
+    }));
+    const { queryClient } = renderWithProviders(<PlatformSubscriptionsPanel userId="platform-1"/>);
+    await screen.findByText("Clínica fictícia");
+    fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
+    expect(await screen.findByText("Página 2 de 2")).toBeVisible();
+    const input = screen.getByRole("searchbox", { name: "Nome da clínica" });
+    expect(input).toHaveAttribute("maxlength", "100");
+    fireEvent.change(input, { target: { value: " Clínica fictícia " } });
+    expect(listPlatformSubscriptions).toHaveBeenCalledTimes(2);
+    expect(screen.getByText("Página 2 de 2")).toBeVisible();
+    fireEvent.submit(screen.getByRole("search", { name: "Buscar e filtrar assinaturas" }));
+    await waitFor(() => expect(listPlatformSubscriptions).toHaveBeenLastCalledWith(undefined, 1, 20, "Clínica fictícia", undefined, undefined, undefined));
+    expect(input).toHaveValue("Clínica fictícia");
+    fireEvent.change(screen.getByLabelText("Plano", { exact: true }), { target: { value: "clinica" } });
+    await waitFor(() => expect(listPlatformSubscriptions).toHaveBeenLastCalledWith(undefined, 1, 20, "Clínica fictícia", "clinica", undefined, undefined));
+    fireEvent.change(screen.getByLabelText("Ciclo"), { target: { value: "monthly" } });
+    await waitFor(() => expect(listPlatformSubscriptions).toHaveBeenLastCalledWith(undefined, 1, 20, "Clínica fictícia", "clinica", undefined, "monthly"));
+    fireEvent.change(screen.getByLabelText("Status", { exact: true }), { target: { value: "past_due" } });
+    await waitFor(() => expect(listPlatformSubscriptions).toHaveBeenLastCalledWith(undefined, 1, 20, "Clínica fictícia", "clinica", "past_due", "monthly"));
+    expect(queryClient.getQueryData(["platform-subscriptions", "platform-1", "all", 1, "Clínica fictícia", "clinica", "past_due", "monthly"])).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Cadastradas" }));
+    await waitFor(() => expect(listPlatformSubscriptions).toHaveBeenLastCalledWith("registered", 1, 20, "Clínica fictícia", "clinica", "past_due", "monthly"));
+    fireEvent.click(screen.getByRole("button", { name: "Limpar filtros" }));
+    await waitFor(() => expect(listPlatformSubscriptions).toHaveBeenLastCalledWith("registered", 1, 20, undefined, undefined, undefined, undefined));
+    expect(input).toHaveValue("");
+    expect(screen.getByRole("button", { name: "Cadastradas" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByLabelText("Plano", { exact: true })).toHaveValue("");
+    expect(screen.getByLabelText("Ciclo")).toHaveValue("");
+    expect(screen.getByLabelText("Status", { exact: true })).toHaveValue("");
+  });
+
+  it("preserva resposta antiga sem summary e não calcula contadores a partir dos registros da página", async () => {
+    listPlatformSubscriptions.mockResolvedValue({ items: [awaiting, registered], totalCount: 30, page: 1, pageSize: 20 });
+    renderWithProviders(<PlatformSubscriptionsPanel userId="platform-1"/>);
+    expect(await screen.findByText("Cadastro pendente")).toBeVisible();
+    expect(metricValue("Total filtrado")).toHaveTextContent("30");
+    expect(metricValue("Ativas")).toHaveTextContent("Indisponível");
+    expect(metricValue("Aguardando cadastro")).toHaveTextContent("Indisponível");
+    expect(metricValue("Pendências de pagamento")).toHaveTextContent("Indisponível");
+    expect(screen.getByText(/Indicadores detalhados indisponíveis/)).toBeVisible();
+  });
+
+  it("mostra a busca aplicada e limpa busca e rascunho ao entrar na etapa pendente", async () => {
+    listPlatformSubscriptions.mockImplementation((stage, page) => Promise.resolve({
+      items: stage === "pending" ? [awaiting] : [registered], totalCount: 1, page, pageSize: 20,
+      summary: { activeCount: 0, pendingRegistrationCount: 0, paymentIssueCount: 1 },
+    }));
+    renderWithProviders(<PlatformSubscriptionsPanel userId="platform-1"/>);
+    await screen.findByText("Clínica fictícia");
+    const input = screen.getByRole("searchbox", { name: "Nome da clínica" });
+    fireEvent.change(input, { target: { value: "Fictícia" } });
+    expect(screen.getByText(/Nenhuma busca aplicada/)).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Buscar" }));
+    await waitFor(() => expect(listPlatformSubscriptions).toHaveBeenLastCalledWith(undefined, 1, 20, "Fictícia", undefined, undefined, undefined));
+    fireEvent.change(input, { target: { value: "Aurora" } });
+    expect(screen.getByText(/Busca aplicada: Fictícia/)).toBeVisible();
+    fireEvent.change(screen.getByLabelText("Plano", { exact: true }), { target: { value: "profissional" } });
+    fireEvent.change(screen.getByLabelText("Ciclo"), { target: { value: "annual" } });
+    fireEvent.change(screen.getByLabelText("Status", { exact: true }), { target: { value: "active" } });
+    await waitFor(() => expect(listPlatformSubscriptions).toHaveBeenLastCalledWith(undefined, 1, 20, "Fictícia", "profissional", "active", "annual"));
+    fireEvent.click(screen.getByRole("button", { name: "Aguardando cadastro" }));
+    await waitFor(() => expect(listPlatformSubscriptions).toHaveBeenLastCalledWith("pending", 1, 20, undefined, "profissional", "active", "annual"));
+    expect(await screen.findByText("Cadastro pendente")).toBeVisible();
+    expect(input).toBeDisabled();
+    expect(input).toHaveValue("");
+    expect(screen.getByRole("button", { name: "Buscar" })).toBeDisabled();
+    expect(screen.getByText(/A busca por nome está indisponível/)).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Todas" }));
+    await waitFor(() => expect(listPlatformSubscriptions).toHaveBeenLastCalledWith(undefined, 1, 20, undefined, "profissional", "active", "annual"));
+    expect(input).toBeEnabled();
+    expect(input).toHaveValue("");
   });
 
   it("mostra carregamento, erro recuperável, estado vazio e status desconhecido", async () => {
     let reject!: (reason: Error) => void;
     listPlatformSubscriptions.mockReturnValueOnce(new Promise((_resolve, onReject) => { reject = onReject; }))
-      .mockResolvedValueOnce({ items: [], totalCount: 0, page: 1, pageSize: 20 })
+      .mockResolvedValueOnce({ items: [], totalCount: 0, page: 1, pageSize: 20, summary: { activeCount: 0, pendingRegistrationCount: 0, paymentIssueCount: 0 } })
       .mockResolvedValueOnce({ items: [{ ...registered, status: "unknown" }], totalCount: 1, page: 1, pageSize: 20 });
     renderWithProviders(<PlatformSubscriptionsPanel userId="platform-1"/>);
     expect(screen.getByRole("status")).toHaveTextContent("Carregando assinaturas");
@@ -75,9 +220,11 @@ describe("painel de assinaturas da plataforma", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Não foi possível carregar");
     fireEvent.click(screen.getByRole("button", { name: "Atualizar" }));
     expect(await screen.findByText("Nenhuma assinatura encontrada")).toBeVisible();
+    expect(metricValue("Ativas")).toHaveTextContent("0");
     fireEvent.click(screen.getByRole("button", { name: "Cadastradas" }));
-    expect(await screen.findByText("Desconhecido")).toBeVisible();
-    expect(listPlatformSubscriptions).toHaveBeenLastCalledWith("registered", 1, 20);
+    const table = await screen.findByRole("table", { name: "Lista de assinaturas" });
+    expect(within(table).getByText("Desconhecido")).toBeVisible();
+    expect(listPlatformSubscriptions).toHaveBeenLastCalledWith("registered", 1, 20, undefined, undefined, undefined, undefined);
   });
 
   it("protege o cache por usuário e não consulta sem uma identidade de sessão", async () => {
@@ -90,6 +237,6 @@ describe("painel de assinaturas da plataforma", () => {
     listPlatformSubscriptions.mockResolvedValue({ items: [registered], totalCount: 1, page: 1, pageSize: 20 });
     rerender(<PlatformSubscriptionsPanel userId="platform-2"/>);
     expect(await screen.findByText("Clínica fictícia")).toBeVisible();
-    expect(queryClient.getQueryData(["platform-subscriptions", "platform-2", "all", 1])).toMatchObject({ items: [registered] });
+    expect(queryClient.getQueryData(["platform-subscriptions", "platform-2", "all", 1, "", "", "", ""])).toMatchObject({ items: [registered] });
   });
 });
