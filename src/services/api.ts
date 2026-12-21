@@ -47,6 +47,12 @@ async function apiFetch(
 
   if (!response.ok) {
     const body = await response.text().catch(() => "");
+    if (response.status === 403) {
+      try {
+        if (JSON.parse(body)?.code === "subscription_required")
+          window.dispatchEvent(new Event("auth:clinic-access"));
+      } catch { /* Non-JSON denials keep the original error. */ }
+    }
     throw Object.assign(new Error(body || `Erro ${response.status}`), { status: response.status });
   }
 

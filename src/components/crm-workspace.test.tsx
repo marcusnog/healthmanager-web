@@ -5,6 +5,7 @@ import { CrmWorkspace } from "@/components/crm-workspace";
 import { renderWithProviders } from "@/test/render";
 
 const {
+  authClinicAccess,
   dashboardSummary,
   patientsList,
   appointmentsList,
@@ -25,6 +26,7 @@ const {
   authChangePassword,
 } =
   vi.hoisted(() => ({
+    authClinicAccess: vi.fn(),
     dashboardSummary: vi.fn(),
     patientsList: vi.fn(),
     appointmentsList: vi.fn(),
@@ -47,6 +49,7 @@ const {
 
 vi.mock("@/services/api", () => ({
   DefaultService: {
+    authClinicAccess,
     dashboardSummary,
     patientsList,
     appointmentsList,
@@ -110,6 +113,7 @@ describe("CrmWorkspace", () => {
   }
 
   beforeEach(() => {
+    authClinicAccess.mockReset().mockResolvedValue({ blocked: false, checkedAt: "2026-12-21T20:24:00Z" });
     dashboardSummary.mockReset().mockResolvedValue({});
     patientsList.mockReset().mockResolvedValue({ items: [] });
     appointmentsList.mockReset().mockResolvedValue({ items: [] });
@@ -132,6 +136,7 @@ describe("CrmWorkspace", () => {
     renderWithProviders(<CrmWorkspace/>);
     expect(await screen.findByRole("heading", { name: "Assinaturas" })).toBeVisible();
     await waitFor(() => expect(listPlatformSubscriptions).toHaveBeenCalledWith(undefined, 1, 20, undefined, undefined, undefined, undefined));
+    expect(authClinicAccess).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "Assinaturas" })).toHaveAttribute("aria-current", "page");
     expect(screen.getByRole("button", { name: "Minha conta" })).toBeVisible();
     expect(screen.queryByRole("button", { name: "Pacientes" })).not.toBeInTheDocument();
@@ -154,6 +159,48 @@ describe("CrmWorkspace", () => {
     await waitFor(() => expect(authChangePassword).toHaveBeenCalledWith({ currentPassword: "AntigaTeste123", newPassword: "NovaTeste123" }));
     expect(tenantSettingsGet).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "Encerrar sessão" })).toBeVisible();
+  });
+
+  it("bloqueia o teste vencido antes de carregar dados e permite revalidar", async () => {
+    seedSession();
+    authClinicAccess.mockResolvedValueOnce({
+      blocked: true, trialEndsAt: "2027-01-20T20:24:00Z", checkedAt: "2027-01-20T20:25:00Z",
+    });
+    const { queryClient } = renderWithProviders(<CrmWorkspace />);
+    expect(await screen.findByText("O período de teste terminou")).toBeVisible();
+    expect(screen.getByText(/20\/01\/2027.*17:24/)).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Dashboard" })).not.toBeInTheDocument();
+    expect(dashboardSummary).not.toHaveBeenCalled();
+    expect(patientsList).not.toHaveBeenCalled();
+    expect(queryClient.getQueryCache().getAll()).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Verificar acesso" }));
+    expect(await screen.findByRole("button", { name: "Dashboard" })).toBeVisible();
+  });
+
+  it("retira o painel da sessão aberta ao vencer, pelo relógio do servidor", async () => {
+    seedSession();
+    const trialEndsAt = "2032-01-20T20:24:00.000Z";
+    authClinicAccess
+      .mockResolvedValueOnce({ blocked: false, trialEndsAt, checkedAt: "2032-01-20T20:23:59.400Z" })
+      .mockResolvedValue({ blocked: true, trialEndsAt, checkedAt: trialEndsAt });
+    const { queryClient } = renderWithProviders(<CrmWorkspace />);
+    expect(await screen.findByRole("button", { name: "Dashboard" })).toBeVisible();
+    queryClient.setQueryData(["cached-patient"], { name: "Teste" });
+    expect(await screen.findByText("O período de teste terminou", {}, { timeout: 3000 })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Dashboard" })).not.toBeInTheDocument();
+    await waitFor(() => expect(queryClient.getQueryData(["cached-patient"])).toBeUndefined());
+    expect(authClinicAccess).toHaveBeenCalledTimes(2);
+  });
+
+  it("permite sair sem expor o CRM se a verificação estiver indisponível", async () => {
+    seedSession();
+    authClinicAccess.mockRejectedValueOnce(new Error("offline"));
+    renderWithProviders(<CrmWorkspace />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Confira sua conexão");
+    expect(dashboardSummary).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Encerrar sessão" }));
+    expect(await screen.findByRole("button", { name: "Entrar" })).toBeVisible();
+    expect(localStorage.getItem("healthmanager.auth")).toBeNull();
   });
 
   it.each(["Secretary", "Doctor"])("não mostra o painel de plataforma à equipe %s", async role => {
@@ -209,20 +256,20 @@ describe("CrmWorkspace", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
-  it("denies every screen for an explicit empty screen selection", () => {
+  it("denies every screen for an explicit empty screen selection", async () => {
     seedSession({ role: "Secretary", permissions: ["screen.restricted"] });
     renderWithProviders(<CrmWorkspace />);
-    expect(screen.getByRole("status")).toHaveTextContent("Nenhuma tela liberada");
+    expect(await screen.findByRole("status")).toHaveTextContent("Nenhuma tela liberada");
     expect(patientsList).not.toHaveBeenCalled();
     expect(dashboardSummary).not.toHaveBeenCalled();
     expect(screen.queryByRole("button", { name: "Agenda" })).not.toBeInTheDocument();
   });
 
-  it("opens the first granted screen instead of a forbidden dashboard", () => {
+  it("opens the first granted screen instead of a forbidden dashboard", async () => {
     seedSession({ role: "Secretary", permissions: ["screen.restricted", "screen.pacientes"] });
     patientsList.mockResolvedValue({ items: [], total: 0 });
     renderWithProviders(<CrmWorkspace />);
-    expect(screen.getByRole("button", { name: "Pacientes" })).toHaveClass("active");
+    expect(await screen.findByRole("button", { name: "Pacientes" })).toHaveClass("active");
     expect(dashboardSummary).not.toHaveBeenCalled();
     expect(screen.queryByRole("button", { name: "Dashboard" })).not.toBeInTheDocument();
   });

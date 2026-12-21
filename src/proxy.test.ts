@@ -67,6 +67,7 @@ describe("public backend proxy", () => {
 
   it.each([
     ["POST", "/auth/login"],
+    ["GET", "/auth/clinic-access"],
     ["GET", "/platform/subscriptions?stage=pending&page=2&pageSize=20"],
     ["GET", "/doctor-schedule-blocks?pageSize=200"],
     ["POST", "/doctor-schedule-blocks"],

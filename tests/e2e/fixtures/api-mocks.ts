@@ -148,6 +148,10 @@ export async function mockCrmApi(page: Page) {
         });
       }
 
+      if (method === "GET" && path === "/auth/clinic-access") {
+        return response({ blocked: false, checkedAt: new Date().toISOString() });
+      }
+
       if (method === "POST" && path === "/auth/login") {
         const rawBody = init?.body;
         const payload =
@@ -197,6 +201,11 @@ export async function mockCrmApi(page: Page) {
     const method = request.method();
     const url = new URL(request.url());
     const path = url.pathname.replace(/^\/backend/, "");
+
+    if (method === "GET" && path === "/auth/clinic-access") {
+      await fulfillJson(route, { blocked: false, checkedAt: new Date().toISOString() });
+      return;
+    }
 
     if (method === "OPTIONS") {
       await route.fulfill({

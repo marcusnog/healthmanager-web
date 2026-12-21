@@ -30,6 +30,7 @@ export type { CepAddressResponse } from './models/CepAddressResponse';
 export type { ChangePasswordRequest } from './models/ChangePasswordRequest';
 export { CheckoutRequest } from './models/CheckoutRequest';
 export type { CheckoutResponse } from './models/CheckoutResponse';
+export type { ClinicAccessResponse } from './models/ClinicAccessResponse';
 export type { ClinicalCatalogResponse } from './models/ClinicalCatalogResponse';
 export type { ClinicalEntryResponse } from './models/ClinicalEntryResponse';
 export type { ClinicalEntryResponsePagedResult } from './models/ClinicalEntryResponsePagedResult';

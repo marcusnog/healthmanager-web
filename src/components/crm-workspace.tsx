@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { clearAuthSession, getValidAccessToken, logoutAuthSession, readAuthSession, readStoredSessionState } from "@/lib/auth-session";
 import { clearEvidenceSearch } from "@/modules/reports/evidence-search";
 import { LoginPanel } from "@/modules/auth/login-panel";
+import { ClinicAccessGate } from "@/modules/auth/clinic-access-gate";
 import { SummaryCards } from "@/modules/dashboard/summary-cards";
 import { DashboardRightRail } from "@/modules/dashboard/dashboard-right-rail";
 import { DoctorRoster } from "@/modules/doctors/doctor-roster";
@@ -250,7 +251,91 @@ export function CrmWorkspace() {
   const [session, setSession] = useState<SessionState | null>(
     () => readStoredSessionState(),
   );
-  const [activeSection, setActiveSection] = useState<Section>("dashboard");
+  useEffect(() => {
+    if (!session) return;
+    const interval = setInterval(async () => {
+      const token = await getValidAccessToken().catch(() => null);
+      if (!token && !readStoredSessionState()) {
+        window.dispatchEvent(new Event("auth:unauthorized"));
+      }
+    }, 60_000);
+    return () => clearInterval(interval);
+  }, [session]);
+
+  useEffect(() => {
+    const handler = () => {
+      clearAuthSession();
+      setSession(null);
+      void queryClient.cancelQueries();
+      queryClient.removeQueries();
+    };
+    window.addEventListener("auth:unauthorized", handler);
+    return () => window.removeEventListener("auth:unauthorized", handler);
+  }, [queryClient]);
+
+  function handleLogout() {
+    clearEvidenceSearch();
+    setSession(null);
+    queryClient.clear();
+    void logoutAuthSession();
+  }
+  if (!hydrated || !session) {
+    return (
+      <div className="login-shell">
+        <section className="login-story">
+          <div className="login-story-brand">
+            <div className="login-story-badge">HM</div>
+            <span className="login-story-brand-name">Health Manager</span>
+          </div>
+          <div className="login-story-hero">
+            <p className="label-inverse">CRM médico</p>
+            <h1 className="hero-title">
+              Gerencie sua clínica com clareza e controle.
+            </h1>
+            <p className="hero-description">
+              Agenda inteligente, prontuários, financeiro e comunicação — tudo integrado para clínicas que querem crescer sem perder a qualidade do atendimento.
+            </p>
+          </div>
+          <div className="login-features">
+            {[
+              { icon: "📅", label: "Agenda", value: "Sem conflitos", sub: "Bloqueio automático de horários sobrepostos" },
+              { icon: "💰", label: "Financeiro", value: "Recebíveis", sub: "Pagamentos parciais e controle de pendências" },
+              { icon: "📁", label: "Documentos", value: "Seguros", sub: "Upload, download e acesso controlado por papel" },
+            ].map((s) => (
+              <div key={s.label} className="login-stat-card">
+                <p className="login-stat-label">{s.label}</p>
+                <p className="login-stat-value">{s.value}</p>
+                <p className="login-stat-sub">{s.sub}</p>
+              </div>
+            ))}
+          </div>
+          <p className="login-story-footer">
+            Multi-tenant · Multi-perfil · Brasil-first
+          </p>
+        </section>
+
+        <div className="login-card">
+          <div className="login-card-inner">
+            <div className="login-card-header">
+              <div className="login-card-logo">HM</div>
+              <div>
+                <h2 className="login-card-title">Bem-vindo de volta</h2>
+                <p className="login-card-subtitle">Acesse o painel da sua clínica</p>
+              </div>
+            </div>
+            <LoginPanel session={null} onLogin={setSession} onLogout={handleLogout} />
+          </div>
+        </div>
+      </div>
+    );
+  }
+  const workspace = <AuthorizedWorkspace session={session} handleLogout={handleLogout} />;
+  if (session.role === "PlatformAdmin") return workspace;
+  return <ClinicAccessGate onLogout={handleLogout}>{workspace}</ClinicAccessGate>;
+}
+
+function AuthorizedWorkspace({ session, handleLogout }: { session: SessionState; handleLogout: () => void }) {
+  const [activeSection, setActiveSection] = useState<Section>(session.role === "PlatformAdmin" ? "platform-subscriptions" : "dashboard");
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
   const [patientSearch, setPatientSearch] = useState("");
@@ -296,19 +381,8 @@ export function CrmWorkspace() {
     return () => window.removeEventListener("resize", check);
   }, []);
 
-  useEffect(() => {
-    if (!session) return;
-    const interval = setInterval(async () => {
-      const token = await getValidAccessToken().catch(() => null);
-      if (!token && !readStoredSessionState()) {
-        window.dispatchEvent(new Event("auth:unauthorized"));
-      }
-    }, 60_000);
-    return () => clearInterval(interval);
-  }, [session]);
 
-  const authenticated = !!session;
-  const canLoad = (...screens: string[]) => authenticated && session?.role !== "PlatformAdmin" && (!session?.permissions?.some(p => p.startsWith("screen.")) || screens.some(screen => session.permissions.includes(`screen.${screen}`)));
+  const canLoad = (...screens: string[]) => session.role !== "PlatformAdmin" && (!session?.permissions?.some(p => p.startsWith("screen.")) || screens.some(screen => session.permissions.includes(`screen.${screen}`)));
   const hasPermission = (permission: string) => session?.permissions?.includes(permission) ?? false;
   const canSellInjectable = hasPermission(Permissions.FinanceReceivablesManage);
 
@@ -434,30 +508,6 @@ export function CrmWorkspace() {
     enabled: canLoad("financeiro"),
   });
 
-  useEffect(() => {
-    const handler = () => {
-      clearAuthSession();
-      setSession(null);
-      void queryClient.cancelQueries();
-      queryClient.removeQueries();
-    };
-    window.addEventListener("auth:unauthorized", handler);
-    return () => window.removeEventListener("auth:unauthorized", handler);
-  }, [queryClient]);
-
-  async function handleLogin(nextSession: SessionState) {
-    setReceivablePage(1);
-    setReceivableRange(undefined);
-    if (nextSession.role === "PlatformAdmin") setActiveSection("platform-subscriptions");
-    setSession(nextSession);
-    await queryClient.invalidateQueries();
-  }
-  function handleLogout() {
-    clearEvidenceSearch();
-    setSession(null);
-    queryClient.clear();
-    void logoutAuthSession();
-  }
   function handlePatientSearchChange(value: string) { setPatientSearch(value); setPatientPage(1); }
   function handlePatientSortByChange(value: string) { setPatientSortBy(value); setPatientPage(1); }
   function handlePatientSortDirectionChange(value: string) { setPatientSortDirection(value); setPatientPage(1); }
@@ -578,56 +628,6 @@ export function CrmWorkspace() {
 
   /* ─── Login screen ──────────────────────────────────────────── */
 
-  if (!hydrated || !session) {
-    return (
-      <div className="login-shell">
-        <section className="login-story">
-          <div className="login-story-brand">
-            <div className="login-story-badge">HM</div>
-            <span className="login-story-brand-name">Health Manager</span>
-          </div>
-          <div className="login-story-hero">
-            <p className="label-inverse">CRM médico</p>
-            <h1 className="hero-title">
-              Gerencie sua clínica com clareza e controle.
-            </h1>
-            <p className="hero-description">
-              Agenda inteligente, prontuários, financeiro e comunicação — tudo integrado para clínicas que querem crescer sem perder a qualidade do atendimento.
-            </p>
-          </div>
-          <div className="login-features">
-            {[
-              { icon: "📅", label: "Agenda", value: "Sem conflitos", sub: "Bloqueio automático de horários sobrepostos" },
-              { icon: "💰", label: "Financeiro", value: "Recebíveis", sub: "Pagamentos parciais e controle de pendências" },
-              { icon: "📁", label: "Documentos", value: "Seguros", sub: "Upload, download e acesso controlado por papel" },
-            ].map((s) => (
-              <div key={s.label} className="login-stat-card">
-                <p className="login-stat-label">{s.label}</p>
-                <p className="login-stat-value">{s.value}</p>
-                <p className="login-stat-sub">{s.sub}</p>
-              </div>
-            ))}
-          </div>
-          <p className="login-story-footer">
-            Multi-tenant · Multi-perfil · Brasil-first
-          </p>
-        </section>
-
-        <div className="login-card">
-          <div className="login-card-inner">
-            <div className="login-card-header">
-              <div className="login-card-logo">HM</div>
-              <div>
-                <h2 className="login-card-title">Bem-vindo de volta</h2>
-                <p className="login-card-subtitle">Acesse o painel da sua clínica</p>
-              </div>
-            </div>
-            <LoginPanel session={null} onLogin={handleLogin} onLogout={handleLogout} />
-          </div>
-        </div>
-      </div>
-    );
-  }
   const sessionRole = session.role;
   const sessionPermissions = session.permissions ?? [];
 

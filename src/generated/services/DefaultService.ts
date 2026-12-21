@@ -13,6 +13,7 @@ import type { CepAddressResponse } from '../models/CepAddressResponse';
 import type { ChangePasswordRequest } from '../models/ChangePasswordRequest';
 import type { CheckoutRequest } from '../models/CheckoutRequest';
 import type { CheckoutResponse } from '../models/CheckoutResponse';
+import type { ClinicAccessResponse } from '../models/ClinicAccessResponse';
 import type { ClinicalCatalogResponse } from '../models/ClinicalCatalogResponse';
 import type { ClinicalEntryResponse } from '../models/ClinicalEntryResponse';
 import type { ClinicalEntryResponsePagedResult } from '../models/ClinicalEntryResponsePagedResult';
@@ -157,6 +158,21 @@ export class DefaultService {
             },
             body: requestBody,
             mediaType: 'application/json',
+        });
+    }
+    /**
+     * Staff access for the authenticated clinic. Expired local trials receive 403 subscription_required on protected CRM requests. Authentication remains available.
+     * @returns ClinicAccessResponse Current access, never cached
+     * @throws ApiError
+     */
+    public static authClinicAccess(): CancelablePromise<ClinicAccessResponse> {
+        return __request(OpenAPI, {
+            method: 'GET',
+            url: '/auth/clinic-access',
+            errors: {
+                401: `Authentication required`,
+                403: `Clinic staff only`,
+            },
         });
     }
     /**
