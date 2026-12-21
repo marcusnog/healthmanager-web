@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useLayoutEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { PlatformSubscriptionItem } from "@/generated";
 import { PlatformSubscriptionsService } from "@/services/api";
@@ -8,6 +8,20 @@ import styles from "./platform-subscriptions-panel.module.css";
 
 const PAGE_SIZE = 20;
 type StageFilter = "all" | "pending" | "registered";
+type PlanFilter = "" | "essencial" | "profissional" | "clinica";
+type CycleFilter = "" | "monthly" | "annual";
+type StatusFilter = "" | "active" | "trialing" | "past_due" | "canceled" | "unpaid" | "incomplete" | "incomplete_expired" | "paused" | "unknown";
+
+type FilterState = {
+  stage: StageFilter;
+  page: number;
+  search: string;
+  plan: PlanFilter;
+  status: StatusFilter;
+  cycle: CycleFilter;
+};
+
+const emptyFilters = { search: "", plan: "", status: "", cycle: "" } as const;
 
 const filters: { value: StageFilter; label: string }[] = [
   { value: "all", label: "Todas" },
@@ -45,7 +59,7 @@ const unknownStatus = { label: "Desconhecido", tone: "neutral" } as const;
 const dateFormatter = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeZone: "America/Sao_Paulo" });
 const dateTimeFormatter = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short", timeZone: "America/Sao_Paulo" });
 
-function dateLabel(value: string | null, withTime = false) {
+function dateLabel(value: string | null | undefined, withTime = false) {
   if (!value) return "Não informado";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "Não informado";
@@ -60,21 +74,88 @@ function Badge({ label, tone }: { label: string; tone: Tone }) {
   return <span className={`${styles.badge} ${styles[tone]}`}><span aria-hidden="true"/>{label}</span>;
 }
 
-function DateValue({ value, withTime = false }: { value: string | null; withTime?: boolean }) {
+function DateValue({ value, withTime = false }: { value: string | null | undefined; withTime?: boolean }) {
   return value && Number.isFinite(Date.parse(value))
     ? <time dateTime={value}>{dateLabel(value, withTime)}</time>
     : <span className={styles.muted}>Não informado</span>;
 }
 
-function Row({ item }: { item: PlatformSubscriptionItem }) {
+function itemKey(item: PlatformSubscriptionItem) {
+  return `${item.stage}:${item.id}`;
+}
+
+function SubscriptionDetails({ item, onClose, opener }: { item: PlatformSubscriptionItem; onClose: () => void; opener: HTMLButtonElement }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const closeButton = useRef<HTMLButtonElement>(null);
+  const titleId = useId();
+  const pending = item.stage === "pending";
+  const invitation = item.invitationStatus ? lookup(invitations, item.invitationStatus, unknownStatus) : null;
+
+  useLayoutEffect(() => {
+    const element = dialog.current;
+    if (!element) return;
+    element.showModal();
+    closeButton.current?.focus();
+    return () => {
+      if (element.open) element.close();
+      if (opener.isConnected) opener.focus();
+    };
+  }, [opener]);
+
+  return <dialog ref={dialog} className={`modal-panel modal-panel-md ${styles.detailsDialog}`} aria-labelledby={titleId}
+    onCancel={event => { event.preventDefault(); event.stopPropagation(); onClose(); }}>
+    <header className="modal-header">
+      <h2 id={titleId} className="modal-title">Detalhes da assinatura</h2>
+      <button ref={closeButton} className="modal-close" type="button" aria-label="Fechar" onClick={onClose}>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+    </header>
+    <div className={`modal-body ${styles.detailsBody}`}>
+      <div className={styles.detailsIdentity}>
+        <span className={styles.detailsLabel}>{pending ? "Contato" : "Clínica"}</span>
+        <strong>{(pending ? item.maskedEmail : item.clinicName) || "Não informado"}</strong>
+      </div>
+      <dl className={styles.detailsGrid}>
+        <div><dt>Plano</dt><dd>{lookup(plans, item.plan, "Não informado")}</dd></div>
+        <div><dt>Ciclo</dt><dd>{lookup(cycles, item.cycle, "Não informado")}</dd></div>
+        <div><dt>Status da assinatura</dt><dd><Badge {...lookup(subscriptionStatuses, item.status, unknownStatus)}/></dd></div>
+        <div><dt>Etapa</dt><dd><Badge {...lookup(stages, item.stage, unknownStatus)}/></dd></div>
+      </dl>
+      <section className={styles.detailsHistory}>
+        <div className={styles.detailsHistoryHeader}>
+          <h3>{pending ? "Inscrição e convite" : "Cadastro e vigência"}</h3>
+          <span>Horário de São Paulo</span>
+        </div>
+        <dl className={styles.milestones}>
+          {pending ? <>
+            <div><dt>Início da inscrição</dt><dd><DateValue value={item.signupCreatedAt} withTime/></dd></div>
+            <div><dt>Pagamento registrado</dt><dd><DateValue value={item.recordedAt} withTime/></dd></div>
+            <div><dt>Último envio bem-sucedido</dt><dd><DateValue value={item.invitationSentAt} withTime/></dd></div>
+            <div><dt>Validade do convite</dt><dd><DateValue value={item.invitationExpiresAt} withTime/></dd></div>
+            <div><dt>Status do convite</dt><dd>{invitation ? <Badge {...invitation}/> : <span className={styles.muted}>Não informado</span>}</dd></div>
+          </> : <>
+            <div><dt>Assinatura cadastrada</dt><dd><DateValue value={item.recordedAt} withTime/></dd></div>
+            <div><dt>Vigência até</dt><dd><DateValue value={item.currentPeriodEnd} withTime/></dd></div>
+            {item.cancelAtPeriodEnd && <div><dt>Cancelamento</dt><dd><span className={styles.cancelNote}>Cancelamento agendado</span></dd></div>}
+          </>}
+        </dl>
+      </section>
+    </div>
+  </dialog>;
+}
+
+function Row({ item, onDetails }: { item: PlatformSubscriptionItem; onDetails: (item: PlatformSubscriptionItem, opener: HTMLButtonElement) => void }) {
+  const identityId = useId();
+  const contactId = useId();
   const status = lookup(subscriptionStatuses, item.status, unknownStatus);
   const stage = lookup(stages, item.stage, unknownStatus);
   const invitation = item.invitationStatus ? lookup(invitations, item.invitationStatus, unknownStatus) : null;
   return <tr role="row">
     <td role="cell" className={styles.clinicCell}>
       <span className={styles.mobileLabel} aria-hidden="true">Clínica / contato</span>
-      <strong>{item.clinicName ?? (item.stage === "pending" ? "Cadastro pendente" : "Clínica não informada")}</strong>
-      {item.stage === "pending" && item.maskedEmail && <span className={styles.contact}>{item.maskedEmail}</span>}
+      <strong id={identityId}>{item.clinicName ?? (item.stage === "pending" ? "Cadastro pendente" : "Clínica não informada")}</strong>
+      {item.stage === "pending" && item.maskedEmail && <span id={contactId} className={styles.contact}>{item.maskedEmail}</span>}
+      <button type="button" className={styles.detailsButton} aria-haspopup="dialog" aria-describedby={item.stage === "pending" && item.maskedEmail ? `${identityId} ${contactId}` : identityId} onClick={event => onDetails(item, event.currentTarget)}>Ver detalhes<Chevron next/></button>
     </td>
     <td role="cell">
       <span className={styles.mobileLabel} aria-hidden="true">Etapa</span>
@@ -112,8 +193,24 @@ function Chevron({ next = false }: { next?: boolean }) {
   return <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={next ? "m9 18 6-6-6-6" : "m15 18-6-6 6-6"}/></svg>;
 }
 
-async function listSubscriptions(stage: StageFilter, page: number, signal: AbortSignal) {
-  const request = PlatformSubscriptionsService.listPlatformSubscriptions(stage === "all" ? undefined : stage, page, PAGE_SIZE);
+function SearchIcon() {
+  return <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>;
+}
+
+function Metric({ label, value, tone = "neutral" }: { label: string; value?: number; tone?: Tone }) {
+  return <div className={styles.metricCard}>
+    <dt><span className={`${styles.metricDot} ${styles[tone]}`} aria-hidden="true"/>{label}</dt>
+    <dd>{typeof value === "number" && Number.isFinite(value) ? value.toLocaleString("pt-BR")
+      : <><span aria-hidden="true">—</span><span className={styles.srOnly}>Indisponível</span></>}</dd>
+  </div>;
+}
+
+async function listSubscriptions(filter: FilterState, signal: AbortSignal) {
+  const { stage, page, search, plan, status, cycle } = filter;
+  const request = PlatformSubscriptionsService.listPlatformSubscriptions(
+    stage === "all" ? undefined : stage, page, PAGE_SIZE,
+    search || undefined, plan || undefined, status || undefined, cycle || undefined,
+  );
   const cancel = () => request.cancel?.();
   if (signal.aborted) cancel();
   signal.addEventListener("abort", cancel, { once: true });
@@ -122,36 +219,73 @@ async function listSubscriptions(stage: StageFilter, page: number, signal: Abort
 }
 
 export function PlatformSubscriptionsPanel({ userId }: { userId?: string }) {
-  const [filter, setFilter] = useState<{ stage: StageFilter; page: number }>({ stage: "all", page: 1 });
-  const { stage, page } = filter;
+  const [filter, setFilter] = useState<FilterState>({ stage: "all", page: 1, ...emptyFilters });
+  const [searchDraft, setSearchDraft] = useState("");
+  const [selection, setSelection] = useState<{ key: string; userId?: string; opener: HTMLButtonElement } | null>(null);
+  const { stage, page, search, plan, status, cycle } = filter;
   const query = useQuery({
-    queryKey: ["platform-subscriptions", userId, stage, page],
-    queryFn: ({ signal }) => listSubscriptions(stage, page, signal),
+    queryKey: ["platform-subscriptions", userId, stage, page, search, plan, status, cycle],
+    queryFn: ({ signal }) => listSubscriptions(filter, signal),
     enabled: !!userId,
     retry: false,
   });
   const data = query.data;
   const total = data?.totalCount;
+  const summary = data?.summary;
   const items = data?.items ?? [];
+  const selectedItem = selection?.userId === userId && selection
+    ? items.find(item => itemKey(item) === selection.key) : undefined;
+  if (selection && !selectedItem) setSelection(null);
+
+  function showDetails(item: PlatformSubscriptionItem, opener: HTMLButtonElement) {
+    setSelection({ key: itemKey(item), userId, opener });
+  }
   const pageCount = data ? Math.max(1, Math.ceil(data.totalCount / data.pageSize)) : undefined;
   const canPrev = page > 1 && !query.isFetching;
   const canNext = pageCount !== undefined && page < pageCount && !query.isFetching;
   const first = items.length && data ? (data.page - 1) * data.pageSize + 1 : 0;
   const end = first ? first + items.length - 1 : 0;
+  const hasFilters = !!(searchDraft || search || plan || status || cycle);
+  const searchDisabled = stage === "pending";
+  const searchChanged = searchDraft.trim() !== search;
+
+  function submitSearch(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (searchDisabled) return;
+    const value = searchDraft.trim();
+    setSearchDraft(value);
+    setFilter(current => ({ ...current, search: value, page: 1 }));
+  }
+
+  function selectStage(value: StageFilter) {
+    if (value === "pending") setSearchDraft("");
+    setFilter(current => ({ ...current, stage: value, search: value === "pending" ? "" : current.search, page: 1 }));
+  }
+
+  function clearFilters() {
+    setSearchDraft("");
+    setFilter(current => ({ ...current, ...emptyFilters, page: 1 }));
+  }
 
   return <section className={styles.shell} aria-label="Acompanhamento de assinaturas">
+    <section className={styles.metrics} aria-label="Indicadores filtrados" aria-busy={query.isFetching}>
+      <dl className={styles.metricGrid} aria-live="polite">
+        <Metric label="Total filtrado" value={total}/>
+        <Metric label="Ativas" value={summary?.activeCount} tone="success"/>
+        <Metric label="Aguardando cadastro" value={summary?.pendingRegistrationCount} tone="warning"/>
+        <Metric label="Pendências de pagamento" value={summary?.paymentIssueCount} tone="danger"/>
+      </dl>
+      <p className={styles.metricsHint}>{data && !summary
+        ? "Indicadores detalhados indisponíveis nesta versão do serviço. O total corresponde ao filtro atual."
+        : "Os indicadores consideram todos os registros do filtro atual, em todas as páginas. Uma assinatura pode entrar em mais de um indicador."}</p>
+    </section>
     <div className={styles.controls}>
-      <div className={styles.total} aria-live="polite">
-        <span className={styles.totalLabel}>Total filtrado</span>
-        <strong>{total === undefined ? "—" : total.toLocaleString("pt-BR")}</strong>
-        <span className={styles.totalHint}>Registros encontrados</span>
-      </div>
       <div className={styles.controlActions}>
         <fieldset className={styles.filters}>
           <legend className={styles.srOnly}>Filtrar por etapa do cadastro</legend>
           {filters.map(filterOption => <button type="button" key={filterOption.value}
             aria-pressed={stage === filterOption.value} className={stage === filterOption.value ? styles.filterActive : ""}
-            onClick={() => setFilter({ stage: filterOption.value, page: 1 })}>
+            onClick={() => selectStage(filterOption.value)}>
             {filterOption.label}
           </button>)}
         </fieldset>
@@ -159,6 +293,42 @@ export function PlatformSubscriptionsPanel({ userId }: { userId?: string }) {
           <RefreshIcon/>{query.isFetching ? "Atualizando…" : "Atualizar"}
         </button>
       </div>
+      <form className={styles.filterForm} onSubmit={submitSearch} role="search" aria-label="Buscar e filtrar assinaturas">
+        <div className={styles.searchField}>
+          <label htmlFor="platform-subscription-search">Nome da clínica</label>
+          <div className={styles.searchInputGroup}>
+            <input id="platform-subscription-search" type="search" maxLength={100} value={searchDraft}
+              disabled={searchDisabled} aria-describedby="platform-subscription-search-hint"
+              placeholder="Buscar nome da clínica" onChange={event => setSearchDraft(event.target.value)}/>
+            <button type="submit" disabled={searchDisabled} className={`btn btn-primary ${styles.searchButton}`}><SearchIcon/>Buscar</button>
+          </div>
+        </div>
+        <label className={styles.selectField}>Plano
+          <select value={plan} onChange={event => setFilter(current => ({ ...current, plan: event.target.value as PlanFilter, page: 1 }))}>
+            <option value="">Todos os planos</option>
+            {Object.entries(plans).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </select>
+        </label>
+        <label className={styles.selectField}>Ciclo
+          <select value={cycle} onChange={event => setFilter(current => ({ ...current, cycle: event.target.value as CycleFilter, page: 1 }))}>
+            <option value="">Todos os ciclos</option>
+            {Object.entries(cycles).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </select>
+        </label>
+        <label className={`${styles.selectField} ${styles.statusField}`}>Status
+          <select value={status} onChange={event => setFilter(current => ({ ...current, status: event.target.value as StatusFilter, page: 1 }))}>
+            <option value="">Todos os status</option>
+            {Object.entries(subscriptionStatuses).map(([value, detail]) => <option key={value} value={value}>{detail.label}</option>)}
+            <option value="unknown">Desconhecido</option>
+          </select>
+        </label>
+        <button className={`btn btn-ghost ${styles.clearButton}`} type="button" disabled={!hasFilters} onClick={clearFilters}>Limpar filtros</button>
+      </form>
+      <p id="platform-subscription-search-hint" className={styles.filterHint} aria-live="polite">
+        {searchDisabled ? "A busca por nome está indisponível porque o cadastro da clínica ainda não foi concluído." : "A busca considera somente o nome da clínica."}
+        {!searchDisabled && searchChanged && <> {search ? `Busca aplicada: ${search}.` : "Nenhuma busca aplicada."} Envie para atualizar os resultados.</>}
+        {" Limpar filtros preserva a etapa selecionada."}
+      </p>
     </div>
 
     {!userId && <p className={styles.error} role="alert">Não foi possível identificar a sessão atual. Entre novamente para consultar as assinaturas.</p>}
@@ -184,16 +354,17 @@ export function PlatformSubscriptionsPanel({ userId }: { userId?: string }) {
             <th scope="col" role="columnheader">Convite</th>
           </tr>
         </thead>
-        <tbody role="rowgroup">{items.map(item => <Row key={item.id} item={item}/>)}</tbody>
+        <tbody role="rowgroup">{items.map(item => <Row key={itemKey(item)} item={item} onDetails={showDetails}/>)}</tbody>
       </table>}
       <footer className={styles.pagination}>
         <span aria-live="polite">{total !== undefined && items.length ? `Mostrando ${first}–${end} de ${total.toLocaleString("pt-BR")}` : total === 0 ? "0 registros" : ""}</span>
         <nav className={styles.pageActions} aria-label="Paginação das assinaturas">
-          <button type="button" disabled={!canPrev} onClick={() => setFilter({ stage, page: page - 1 })}><Chevron/>Anterior</button>
+          <button type="button" disabled={!canPrev} onClick={() => setFilter(current => ({ ...current, page: current.page - 1 }))}><Chevron/>Anterior</button>
           <span aria-live="polite">Página {page}{pageCount !== undefined && page <= pageCount ? ` de ${pageCount}` : ""}</span>
-          <button type="button" disabled={!canNext} onClick={() => setFilter({ stage, page: page + 1 })}>Próxima<Chevron next/></button>
+          <button type="button" disabled={!canNext} onClick={() => setFilter(current => ({ ...current, page: current.page + 1 }))}>Próxima<Chevron next/></button>
         </nav>
       </footer>
     </div>
+    {selection && selectedItem && <SubscriptionDetails item={selectedItem} opener={selection.opener} onClose={() => setSelection(null)}/>}
   </section>;
 }

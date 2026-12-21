@@ -131,7 +131,7 @@ describe("CrmWorkspace", () => {
     seedSession({ role: "PlatformAdmin", permissions: [] }, null);
     renderWithProviders(<CrmWorkspace/>);
     expect(await screen.findByRole("heading", { name: "Assinaturas" })).toBeVisible();
-    await waitFor(() => expect(listPlatformSubscriptions).toHaveBeenCalledWith(undefined, 1, 20));
+    await waitFor(() => expect(listPlatformSubscriptions).toHaveBeenCalledWith(undefined, 1, 20, undefined, undefined, undefined, undefined));
     expect(screen.getByRole("button", { name: "Assinaturas" })).toHaveAttribute("aria-current", "page");
     expect(screen.getByRole("button", { name: "Minha conta" })).toBeVisible();
     expect(screen.queryByRole("button", { name: "Pacientes" })).not.toBeInTheDocument();
