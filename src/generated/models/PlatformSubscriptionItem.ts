@@ -2,6 +2,7 @@
 /* istanbul ignore file */
 /* tslint:disable */
 /* eslint-disable */
+import type { LocalTrialManagement } from './LocalTrialManagement';
 export type PlatformSubscriptionItem = {
     id: string;
     stage: string;
@@ -25,6 +26,7 @@ export type PlatformSubscriptionItem = {
      * Last successful recorded invitation send for pending rows; does not guarantee email delivery. Null when absent or registered.
      */
     invitationSentAt?: string | null;
+    trialManagement?: LocalTrialManagement;
     /**
      * Stored invitation expiration timestamp for pending rows; null when absent or registered.
      */

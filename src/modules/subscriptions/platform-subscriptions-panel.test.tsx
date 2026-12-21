@@ -4,8 +4,8 @@ import type { PlatformSubscriptionItem } from "@/generated";
 import { renderWithProviders } from "@/test/render";
 import { PlatformSubscriptionsPanel } from "./platform-subscriptions-panel";
 
-const { listPlatformSubscriptions } = vi.hoisted(() => ({ listPlatformSubscriptions: vi.fn() }));
-vi.mock("@/services/api", () => ({ PlatformSubscriptionsService: { listPlatformSubscriptions } }));
+const { listPlatformSubscriptions, manageLocalTrial } = vi.hoisted(() => ({ listPlatformSubscriptions: vi.fn(), manageLocalTrial: vi.fn() }));
+vi.mock("@/services/api", () => ({ PlatformSubscriptionsService: { listPlatformSubscriptions, manageLocalTrial } }));
 
 const awaiting: PlatformSubscriptionItem = {
   id: "00000000-0000-4000-8000-000000000001", stage: "pending", recordedAt: "2026-12-20T15:30:00Z",
@@ -24,7 +24,61 @@ function metricValue(label: string) {
 }
 
 describe("painel de assinaturas da plataforma", () => {
-  beforeEach(() => { listPlatformSubscriptions.mockReset(); });
+  beforeEach(() => { listPlatformSubscriptions.mockReset(); manageLocalTrial.mockReset(); });
+
+  it.each(["extend", "reactivate"])("confirma a alteração %s uma vez e recarrega a lista", async action => {
+    const reopening = action === "reactivate";
+    const trialManagement = { action, revision: "version", checkedAt: "2027-01-25T12:00:00Z" };
+    const item = { ...registered, status: "trialing", cancelAtPeriodEnd: true,
+      currentPeriodEnd: reopening ? "2027-01-19T12:00:00Z" : "2027-02-01T12:00:00Z", trialManagement };
+    listPlatformSubscriptions.mockResolvedValue({ items: [item], totalCount: 1, page: 1, pageSize: 20 });
+    manageLocalTrial.mockResolvedValue({ currentPeriodEnd: "2027-02-08T12:00:00Z" });
+    renderWithProviders(<PlatformSubscriptionsPanel userId="platform-1"/>);
+    fireEvent.click(await screen.findByRole("button", { name: "Ver detalhes" }));
+    const dialog = within(screen.getByRole("dialog"));
+    if (reopening) {
+      expect(dialog.getByText("Teste vencido")).toBeVisible();
+      expect(dialog.queryByText("Cancelamento agendado")).not.toBeInTheDocument();
+    }
+    const input = dialog.getByRole("spinbutton");
+    const change = dialog.getByRole("button", { name: reopening ? "Reativar teste" : "Prorrogar teste" });
+    for (const value of ["", "0", "1.5", "366"]) {
+      fireEvent.change(input, { target: { value } });
+      expect(change).toBeDisabled();
+    }
+    fireEvent.change(input, { target: { value: "7" } });
+    expect(dialog.getByText(reopening ? /01\/02\/2027.*09:00/ : /08\/02\/2027.*09:00/)).toBeVisible();
+    fireEvent.click(change);
+    expect(manageLocalTrial).not.toHaveBeenCalled();
+    fireEvent.click(dialog.getByRole("button", { name: "Voltar" }));
+    fireEvent.click(dialog.getByRole("button", { name: reopening ? "Reativar teste" : "Prorrogar teste" }));
+    const confirm = dialog.getByRole("button", { name: /Confirmar (prorrogação|reativação)/ });
+    fireEvent.click(confirm);
+    fireEvent.click(confirm);
+    await waitFor(() => expect(listPlatformSubscriptions).toHaveBeenCalledTimes(2));
+    expect(manageLocalTrial).toHaveBeenCalledTimes(1);
+    expect(manageLocalTrial).toHaveBeenCalledWith(registered.id, { action, days: 7, revision: "version" });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByText(/Teste (reativado|prorrogado) para Clínica fictícia até/)).toBeVisible();
+  });
+
+  it("impede alterações em dados externos e atualiza uma versão desatualizada", async () => {
+    const trial = { ...registered, status: "trialing", trialManagement: {
+      action: "extend", revision: "stale", checkedAt: "2026-12-19T12:00:00Z",
+    } };
+    listPlatformSubscriptions.mockResolvedValue({ items: [registered, { ...trial, id: "local" }], totalCount: 2, page: 1, pageSize: 20 });
+    manageLocalTrial.mockRejectedValueOnce({ status: 409 });
+    renderWithProviders(<PlatformSubscriptionsPanel userId="platform-1"/>);
+    const buttons = await screen.findAllByRole("button", { name: "Ver detalhes" });
+    fireEvent.click(buttons[0]);
+    expect(screen.queryByRole("spinbutton")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
+    fireEvent.click(buttons[1]);
+    fireEvent.click(screen.getByRole("button", { name: "Prorrogar teste" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar prorrogação" }));
+    expect(await screen.findByText(/A assinatura mudou/)).toBeVisible();
+    await waitFor(() => expect(listPlatformSubscriptions).toHaveBeenCalledTimes(2));
+  });
 
   it("exibe dados do servidor, total filtrado, planos, ciclos, datas e convite", async () => {
     listPlatformSubscriptions.mockResolvedValue({
