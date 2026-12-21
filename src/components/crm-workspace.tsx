@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { clearAuthSession, getValidAccessToken, logoutAuthSession, readAuthSession, readStoredSessionState } from "@/lib/auth-session";
 import { clearEvidenceSearch } from "@/modules/reports/evidence-search";
 import { LoginPanel } from "@/modules/auth/login-panel";
-import { ClinicAccessGate } from "@/modules/auth/clinic-access-gate";
+import { ClinicAccessGate, TrialReminderBanner } from "@/modules/auth/clinic-access-gate";
 import { SummaryCards } from "@/modules/dashboard/summary-cards";
 import { DashboardRightRail } from "@/modules/dashboard/dashboard-right-rail";
 import { DoctorRoster } from "@/modules/doctors/doctor-roster";
@@ -898,6 +898,7 @@ case "financeiro":
           </div>
         </header>
 
+          <TrialReminderBanner />
           {failedQueries.length > 0 && (
             <div className="mb-4 flex flex-wrap items-center gap-3" role="alert">
               <p>{missingData ? "Não foi possível carregar todos os dados desta tela." : "Não foi possível atualizar os dados. Você está vendo a última versão carregada."}</p>

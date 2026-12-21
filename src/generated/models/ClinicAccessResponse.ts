@@ -6,5 +6,9 @@ export type ClinicAccessResponse = {
     blocked: boolean;
     checkedAt: string;
     trialEndsAt?: string | null;
+    /**
+     * Days remaining during a local trial reminder window (7, 3 or 1). Null outside these windows.
+     */
+    trialReminderDays?: number | null;
 };
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, type ReactNode } from "react";
+import { createContext, useContext, useEffect, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { DefaultService } from "@/services/api";
 import { clearEvidenceSearch } from "@/modules/reports/evidence-search";
@@ -11,6 +11,27 @@ const formatEnd = new Intl.DateTimeFormat("pt-BR", {
   dateStyle: "short", timeStyle: "short", timeZone: "America/Sao_Paulo",
 });
 
+type Reminder = { days: number; end: number };
+const TrialReminderContext = createContext<Reminder | null>(null);
+
+export function TrialReminderBanner() {
+  const reminder = useContext(TrialReminderContext);
+  if (!reminder) return null;
+
+  const { days, end } = reminder;
+  return <aside className={styles.reminder} data-days={days} role="status" aria-live="polite">
+    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor"
+      strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 6.8V12l3.6 2.2" />
+    </svg>
+    <div>
+      <strong>{days === 1 ? "O teste termina nas próximas 24 horas" : `O teste termina em ${days} dias`}</strong>
+      <p>O acesso da equipe será bloqueado em <time dateTime={new Date(end).toISOString()}>{formatEnd.format(end)}</time> (horário de São Paulo). Para prorrogar o teste, fale com a administração da plataforma.</p>
+    </div>
+  </aside>;
+}
+
 async function checkAccess() {
   const state = await DefaultService.authClinicAccess();
   const checked = Date.parse(state.checkedAt);
@@ -19,7 +40,9 @@ async function checkAccess() {
       (end !== null && !Number.isFinite(end))) {
     throw new Error("Resposta de acesso inválida.");
   }
-  return { blocked: state.blocked || (end !== null && end <= checked), checked, end };
+  const days = state.trialReminderDays;
+  const reminder = end !== null && (days === 1 || days === 3 || days === 7) ? { days, end } : null;
+  return { blocked: state.blocked || (end !== null && end <= checked), checked, end, reminder };
 }
 
 export function ClinicAccessGate({ children, onLogout }: { children: ReactNode; onLogout: () => void }) {
@@ -31,17 +54,20 @@ export function ClinicAccessGate({ children, onLogout }: { children: ReactNode; 
     staleTime: 0,
     gcTime: 0,
     refetchOnWindowFocus: true,
+    // Clear a superseded warning when the platform extends a trial in another session.
+    refetchInterval: query => query.state.data?.reminder ? 5 * 60_000 : false,
     networkMode: "always",
   });
 
   useEffect(() => {
     const verify = () => { void client.resetQueries({ queryKey: accessKey, exact: true }); };
     window.addEventListener("auth:clinic-access", verify);
-    // Use the API's clock. Recheck long trials before the browser's timer limit.
+    // Check on whole days before the end, even when the tab opened mid-window.
+    const day = 86_400_000;
     const remaining = data && data.end !== null && !data.blocked ? data.end - data.checked : null;
     const timer = remaining === null ? undefined : window.setTimeout(
-      remaining > 86_400_000 ? () => { void refetch(); } : verify,
-      Math.min(remaining, 86_400_000),
+      remaining > day ? () => { void refetch(); } : verify,
+      ((remaining - 1) % day) + 1,
     );
     return () => {
       window.clearTimeout(timer);
@@ -57,7 +83,9 @@ export function ClinicAccessGate({ children, onLogout }: { children: ReactNode; 
     }
   }, [client, data?.blocked, isError]);
 
-  if (!isError && data && !data.blocked) return children;
+  if (!isError && data && !data.blocked) {
+    return <TrialReminderContext.Provider value={data.reminder}>{children}</TrialReminderContext.Provider>;
+  }
   const checking = !data && !isError;
   const title = checking ? "Verificando acesso…" : isError ? "Não foi possível verificar o acesso" : "O período de teste terminou";
 
