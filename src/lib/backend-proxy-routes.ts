@@ -62,6 +62,7 @@ const frontendRoutes = {
   "/payment-intents": "GET POST",
   "/payment-intents/{id}/cancel": "POST",
   "/payment-intents/{id}/confirm": "POST",
+  "/platform/subscriptions": "GET",
   "/portal/appointments": "GET",
   "/portal/auth": "POST",
   "/portal/checkout": "POST",

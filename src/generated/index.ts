@@ -97,6 +97,8 @@ export { PaymentGatewayConfigResponse } from './models/PaymentGatewayConfigRespo
 export type { PaymentIntentPagedResult } from './models/PaymentIntentPagedResult';
 export { PaymentIntentResponse } from './models/PaymentIntentResponse';
 export type { PaymentResponse } from './models/PaymentResponse';
+export type { PlatformSubscriptionItem } from './models/PlatformSubscriptionItem';
+export type { PlatformSubscriptionsResponse } from './models/PlatformSubscriptionsResponse';
 export type { ProductRequest } from './models/ProductRequest';
 export type { ProductResponse } from './models/ProductResponse';
 export type { ProfessionalSettlementItemResponse } from './models/ProfessionalSettlementItemResponse';
@@ -139,4 +141,5 @@ export { AssistantService } from './services/AssistantService';
 export { DefaultService } from './services/DefaultService';
 export { PatientApplicationsService } from './services/PatientApplicationsService';
 export { PatientCareService } from './services/PatientCareService';
+export { PlatformSubscriptionsService } from './services/PlatformSubscriptionsService';
 export { ReportsService } from './services/ReportsService';

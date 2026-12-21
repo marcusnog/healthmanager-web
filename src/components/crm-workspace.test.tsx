@@ -20,6 +20,9 @@ const {
   professionalSettlementCreate,
   ownerSettlementCreate,
   healthInsurancesList,
+  listPlatformSubscriptions,
+  tenantSettingsGet,
+  authChangePassword,
 } =
   vi.hoisted(() => ({
     dashboardSummary: vi.fn(),
@@ -37,6 +40,9 @@ const {
     professionalSettlementCreate: vi.fn(),
     ownerSettlementCreate: vi.fn(),
     healthInsurancesList: vi.fn(),
+    listPlatformSubscriptions: vi.fn(),
+    tenantSettingsGet: vi.fn(),
+    authChangePassword: vi.fn(),
   }));
 
 vi.mock("@/services/api", () => ({
@@ -49,7 +55,10 @@ vi.mock("@/services/api", () => ({
     appointmentTypesList: async () => ({ items: [] }),
     paymentsList: async () => ({ items: [] }),
     paymentIntentList: async () => ({ items: [] }),
+    tenantSettingsGet,
+    authChangePassword,
   },
+  PlatformSubscriptionsService: { listPlatformSubscriptions },
   healthInsurancesList,
   specialtiesList: async () => ({ items: [] }),
   availabilitiesList: async () => ({ items: [] }),
@@ -79,7 +88,7 @@ function mockFinancialQueries() {
 }
 
 describe("CrmWorkspace", () => {
-  function seedSession(session?: Record<string, unknown>) {
+  function seedSession(session?: Record<string, unknown>, clinicId: string | null = "clinic-1") {
     window.localStorage.setItem(
       "healthmanager.auth",
       JSON.stringify({
@@ -87,7 +96,7 @@ describe("CrmWorkspace", () => {
         refreshToken: "test-refresh-token",
         expiresAt: "2099-01-01T00:00:00.000Z",
         userId: "user-1",
-        clinicId: "clinic-1",
+        clinicId: clinicId ?? undefined,
         email: "admin@clinicaaurora.com",
         session: {
           name: "Admin Local",
@@ -111,8 +120,48 @@ describe("CrmWorkspace", () => {
     expenseCategoriesList.mockReset();
     financialSummary.mockReset();
     professionalSettlementsList.mockReset();
+    listPlatformSubscriptions.mockReset().mockResolvedValue({ items: [], totalCount: 0, page: 1, pageSize: 20 });
+    tenantSettingsGet.mockReset();
+    authChangePassword.mockReset().mockResolvedValue(undefined);
     mockFinancialQueries();
     window.localStorage.clear();
+  });
+
+  it("abre somente o painel de plataforma para PlatformAdmin sem consultar operações clínicas", async () => {
+    seedSession({ role: "PlatformAdmin", permissions: [] }, null);
+    renderWithProviders(<CrmWorkspace/>);
+    expect(await screen.findByRole("heading", { name: "Assinaturas" })).toBeVisible();
+    await waitFor(() => expect(listPlatformSubscriptions).toHaveBeenCalledWith(undefined, 1, 20));
+    expect(screen.getByRole("button", { name: "Assinaturas" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("button", { name: "Minha conta" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Pacientes" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Dashboard" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Nova consulta" })).not.toBeInTheDocument();
+    expect(patientsList).not.toHaveBeenCalled();
+    expect(dashboardSummary).not.toHaveBeenCalled();
+    expect(appointmentsList).not.toHaveBeenCalled();
+    expect(doctorsList).not.toHaveBeenCalled();
+    expect(receivablesList).not.toHaveBeenCalled();
+    expect(financialSummary).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Minha conta" }));
+    expect(await screen.findByRole("heading", { name: "Minha conta" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Alterar senha" })).toBeVisible();
+    expect(tenantSettingsGet).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText("Senha atual"), { target: { value: "AntigaTeste123" } });
+    fireEvent.change(screen.getByLabelText("Nova senha"), { target: { value: "NovaTeste123" } });
+    fireEvent.change(screen.getByLabelText("Confirmar nova senha"), { target: { value: "NovaTeste123" } });
+    fireEvent.click(screen.getByRole("button", { name: "Alterar senha" }));
+    await waitFor(() => expect(authChangePassword).toHaveBeenCalledWith({ currentPassword: "AntigaTeste123", newPassword: "NovaTeste123" }));
+    expect(tenantSettingsGet).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Encerrar sessão" })).toBeVisible();
+  });
+
+  it.each(["Secretary", "Doctor"])("não mostra o painel de plataforma à equipe %s", async role => {
+    seedSession({ role });
+    renderWithProviders(<CrmWorkspace/>);
+    expect(await screen.findByRole("button", { name: "Dashboard" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Assinaturas" })).not.toBeInTheDocument();
+    expect(listPlatformSubscriptions).not.toHaveBeenCalled();
   });
 
   it("shows a load failure with a retry while keeping the session signed in", async () => {

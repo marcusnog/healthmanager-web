@@ -1,8 +1,8 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useState } from "react";
-import { clearAuthSession, getValidAccessToken, logoutAuthSession, readStoredSessionState } from "@/lib/auth-session";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { clearAuthSession, getValidAccessToken, logoutAuthSession, readAuthSession, readStoredSessionState } from "@/lib/auth-session";
 import { clearEvidenceSearch } from "@/modules/reports/evidence-search";
 import { LoginPanel } from "@/modules/auth/login-panel";
 import { SummaryCards } from "@/modules/dashboard/summary-cards";
@@ -16,6 +16,7 @@ import { ExpenseCategoryList } from "@/modules/financial/expense-category-list";
 import { ReportsPanel } from "@/modules/reports/reports-panel";
 import { ReportAssistant } from "@/modules/assistant/report-assistant";
 import { SettingsPanel } from "@/modules/settings/settings-panel";
+import { PlatformSubscriptionsPanel } from "@/modules/subscriptions/platform-subscriptions-panel";
 import { HealthInsuranceList } from "@/modules/health-insurances/health-insurance-list";
 import { SpecialtyList } from "@/modules/specialties/specialty-list";
 import { AvailabilityList } from "@/modules/availabilities/availability-list";
@@ -49,6 +50,7 @@ type Section =
   | "agenda-medicos"
   | "usuarios"
   | "configuracoes"
+  | "platform-subscriptions"
   | "clinical-settings"
   | "prescription-documents";
 
@@ -172,7 +174,13 @@ const NAV: { group: typeof NAV_GROUPS[number]; section: Section; icon: React.Rea
   { group: "Administração", section: "configuracoes", icon: <ConfigIcon />,     label: "Configurações" },
 ];
 
+const PLATFORM_NAV: typeof NAV = [
+  { group: "Administração", section: "platform-subscriptions", icon: <FinanceiroIcon />, label: "Assinaturas" },
+  { group: "Administração", section: "configuracoes", icon: <ConfigIcon />, label: "Minha conta" },
+];
+
 const NAV_FOR_ROLE = (role: ClinicRole, permissions?: string[]) => {
+  if (role === "PlatformAdmin") return PLATFORM_NAV;
   if (permissions?.some(p => p.startsWith("screen."))) {
     return NAV.filter(n => {
       if (n.section === "relatorios") return role === "Admin";
@@ -218,6 +226,7 @@ financeiro:     { title: "Contas a receber", subtitle: "Recebíveis, pagamentos 
   "agenda-medicos": { title: "Agenda por Médico", subtitle: "Horários disponíveis por profissional" },
   usuarios: { title: "Usuários e acessos", subtitle: "Cadastros, perfis e telas liberadas" },
   configuracoes:  { title: "Configurações",    subtitle: "Configurações operacionais" },
+  "platform-subscriptions": { title: "Assinaturas", subtitle: "Acompanhe as contratações e cadastros da plataforma" },
 };
 
 const DOCTOR_SECTION_TITLE: Record<string, { title: string; subtitle: string }> = {
@@ -236,6 +245,7 @@ const RECEIVABLES_PAGE_SIZE = 5;
 /* ─── Component ──────────────────────────────────────────────────── */
 
 export function CrmWorkspace() {
+  const hydrated = useSyncExternalStore(() => () => {}, () => true, () => false);
   const queryClient = useQueryClient();
   const [session, setSession] = useState<SessionState | null>(
     () => readStoredSessionState(),
@@ -298,7 +308,7 @@ export function CrmWorkspace() {
   }, [session]);
 
   const authenticated = !!session;
-  const canLoad = (...screens: string[]) => authenticated && (!session?.permissions?.some(p => p.startsWith("screen.")) || screens.some(screen => session.permissions.includes(`screen.${screen}`)));
+  const canLoad = (...screens: string[]) => authenticated && session?.role !== "PlatformAdmin" && (!session?.permissions?.some(p => p.startsWith("screen.")) || screens.some(screen => session.permissions.includes(`screen.${screen}`)));
   const hasPermission = (permission: string) => session?.permissions?.includes(permission) ?? false;
   const canSellInjectable = hasPermission(Permissions.FinanceReceivablesManage);
 
@@ -438,6 +448,7 @@ export function CrmWorkspace() {
   async function handleLogin(nextSession: SessionState) {
     setReceivablePage(1);
     setReceivableRange(undefined);
+    if (nextSession.role === "PlatformAdmin") setActiveSection("platform-subscriptions");
     setSession(nextSession);
     await queryClient.invalidateQueries();
   }
@@ -567,7 +578,7 @@ export function CrmWorkspace() {
 
   /* ─── Login screen ──────────────────────────────────────────── */
 
-  if (!session) {
+  if (!hydrated || !session) {
     return (
       <div className="login-shell">
         <section className="login-story">
@@ -622,9 +633,11 @@ export function CrmWorkspace() {
 
   /* ─── Section content ───────────────────────────────────────── */
 
-  const meta = isDoctor && resolvedActiveSection in DOCTOR_SECTION_TITLE
-    ? DOCTOR_SECTION_TITLE[resolvedActiveSection]
-    : SECTION_TITLE[resolvedActiveSection];
+  const meta = sessionRole === "PlatformAdmin" && resolvedActiveSection === "configuracoes"
+    ? { title: "Minha conta", subtitle: "Segurança da conta de administração" }
+    : isDoctor && resolvedActiveSection in DOCTOR_SECTION_TITLE
+      ? DOCTOR_SECTION_TITLE[resolvedActiveSection]
+      : SECTION_TITLE[resolvedActiveSection];
   const currentNav = NAV_FOR_ROLE(sessionRole, session.permissions);
 
   const agendaQueries = [appointmentsQuery, doctorsQuery, patientsCatalogQuery, appointmentTypesQuery, appointmentReceivablesQuery];
@@ -756,6 +769,11 @@ case "financeiro":
         );
       case "configuracoes":
         return <SettingsPanel role={sessionRole} />;
+      case "platform-subscriptions": {
+        if (sessionRole !== "PlatformAdmin") return null;
+        const userId = readAuthSession()?.userId;
+        return <PlatformSubscriptionsPanel key={userId} userId={userId}/>;
+      }
     }
   }
 
@@ -786,7 +804,8 @@ case "financeiro":
         <div className="sidebar-brand">
           <div className="sidebar-brand-badge">HM</div>
           <div className="min-w-0">
-            <p className="truncate text-sm font-semibold text-white">{session.clinicName}</p>
+            <p className="truncate text-sm font-semibold text-white">{sessionRole === "PlatformAdmin" ? "HealthManager" : session.clinicName}</p>
+            {sessionRole === "PlatformAdmin" && <p className="truncate text-xs text-white/75">Plataforma</p>}
           </div>
         </div>
 
@@ -821,7 +840,7 @@ case "financeiro":
             <Avatar name={session.name} size="sm" />
             <div className="min-w-0 flex-1">
               <p className="sidebar-user-name">{session.name}</p>
-              <p className="sidebar-user-role">{session.role === "Secretary" ? "Recepção" : session.role}</p>
+              <p className="sidebar-user-role">{sessionRole === "PlatformAdmin" ? "Admin. da plataforma" : session.role === "Secretary" ? "Recepção" : session.role}</p>
             </div>
           </div>
           <button
@@ -852,7 +871,7 @@ case "financeiro":
               </button>
             ) : null}
             <div className="topbar-title-group">
-              <p className="topbar-title">{meta.title}</p>
+              {sessionRole === "PlatformAdmin" ? <h1 className="topbar-title">{meta.title}</h1> : <p className="topbar-title">{meta.title}</p>}
               <p className="topbar-subtitle">{meta.subtitle}</p>
             </div>
           </div>
