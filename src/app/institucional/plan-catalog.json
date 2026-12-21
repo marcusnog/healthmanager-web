@@ -1,0 +1,9 @@
+{
+  "currency": "brl",
+  "annualDiscountPercent": 20,
+  "plans": {
+    "essencial": { "name": "Essencial", "monthlyCents": 9900, "annualCents": 95040 },
+    "profissional": { "name": "Profissional", "monthlyCents": 19900, "annualCents": 191040 },
+    "clinica": { "name": "Clínica", "monthlyCents": 39900, "annualCents": 383040 }
+  }
+}

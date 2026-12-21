@@ -8,7 +8,7 @@ export function SettingsPanel({ role }: { role: string }) {
   const canEdit = role === "Admin";
   return (
     <section className="panel rounded-lg p-6 space-y-10">
-      <TenantSettingsForm canEdit={canEdit} />
+      {role !== "PlatformAdmin" && <TenantSettingsForm canEdit={canEdit} />}
       {canEdit && <IntegrationConfigPanel />}
       <ChangePasswordForm />
     </section>

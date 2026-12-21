@@ -305,4 +305,5 @@ export async function patientsDocumentsDownload(patientId: string, documentId: s
 }
 
 export { DefaultService } from "@/generated/services/DefaultService";
+export { PlatformSubscriptionsService } from "@/generated/services/PlatformSubscriptionsService";
 
