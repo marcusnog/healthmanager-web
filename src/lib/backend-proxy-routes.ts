@@ -15,6 +15,7 @@ const frontendRoutes = {
   "/assistant/chat": "POST",
   "/assistant/status": "GET",
   "/auth/change-password": "POST",
+  "/auth/clinic-access": "GET",
   "/auth/login": "POST",
   "/auth/logout": "POST",
   "/auth/refresh": "POST",
