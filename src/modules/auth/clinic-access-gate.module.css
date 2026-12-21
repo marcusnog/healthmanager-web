@@ -1,3 +1,38 @@
+.reminder {
+  --reminder-text: #174777;
+  --reminder-border: #bdd7ee;
+  --reminder-bg: #eff7ff;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin: 0 0 18px;
+  padding: 14px 16px;
+  border: 1px solid var(--reminder-border);
+  border-radius: 12px;
+  background: var(--reminder-bg);
+  color: var(--reminder-text);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.reminder[data-days="3"] {
+  --reminder-text: #804708;
+  --reminder-border: #f0d194;
+  --reminder-bg: #fffaeb;
+}
+.reminder[data-days="1"] {
+  --reminder-text: #902a1c;
+  --reminder-border: #f4c4ba;
+  --reminder-bg: #fff4f1;
+}
+.reminder svg { flex: 0 0 auto; }
+.reminder strong { font-weight: 700; }
+.reminder p { margin: 3px 0 0; font-size: 13px; }
+.reminder time { font-weight: 650; white-space: nowrap; }
+@media (max-width: 540px) {
+  .reminder { gap: 8px; padding: 12px; }
+  .reminder time { white-space: normal; }
+}
+
 .shell {
   min-height: 100dvh;
   display: grid;

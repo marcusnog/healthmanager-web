@@ -161,6 +161,33 @@ describe("CrmWorkspace", () => {
     expect(screen.getByRole("button", { name: "Encerrar sessão" })).toBeVisible();
   });
 
+  it.each([7, 3, 1])("avisa a equipe com o prazo de %i dia(s) pelo relógio do servidor", async days => {
+    seedSession({ role: "Secretary" });
+    const trialEndsAt = "2027-01-20T20:24:00Z";
+    authClinicAccess.mockResolvedValue({
+      blocked: false, trialEndsAt, trialReminderDays: days,
+      checkedAt: new Date(Date.parse(trialEndsAt) - days * 86_400_000).toISOString(),
+    });
+    renderWithProviders(<CrmWorkspace />);
+    const title = days === 1 ? "O teste termina nas próximas 24 horas" : `O teste termina em ${days} dias`;
+    expect(await screen.findByText(title)).toBeVisible();
+    expect(screen.getByText(/20\/01\/2027.*17:24/)).toHaveAttribute("datetime", "2027-01-20T20:24:00.000Z");
+    expect(screen.getByRole("button", { name: "Dashboard" })).toBeVisible();
+  });
+
+  it("abre o aviso automaticamente na virada para sete dias sem recarregar a página", async () => {
+    seedSession();
+    const trialEndsAt = "2027-01-20T20:24:00Z";
+    authClinicAccess
+      .mockResolvedValueOnce({ blocked: false, trialEndsAt, checkedAt: "2027-01-13T20:23:59.500Z" })
+      .mockResolvedValue({ blocked: false, trialEndsAt, checkedAt: "2027-01-13T20:24:00Z", trialReminderDays: 7 });
+    renderWithProviders(<CrmWorkspace />);
+    expect(await screen.findByRole("button", { name: "Dashboard" })).toBeVisible();
+    expect(screen.queryByText(/O teste termina/)).not.toBeInTheDocument();
+    expect(await screen.findByText("O teste termina em 7 dias", {}, { timeout: 3000 })).toBeVisible();
+    expect(dashboardSummary).toHaveBeenCalledTimes(1);
+  });
+
   it("bloqueia o teste vencido antes de carregar dados e permite revalidar", async () => {
     seedSession();
     authClinicAccess.mockResolvedValueOnce({
