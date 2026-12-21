@@ -1,7 +1,8 @@
 "use client";
 
 import { useLayoutEffect, useId, useRef, useState, type FormEvent } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { LocalTrialForm, type TrialNotice } from "./local-trial-form";
 import type { PlatformSubscriptionItem } from "@/generated";
 import { PlatformSubscriptionsService } from "@/services/api";
 import styles from "./platform-subscriptions-panel.module.css";
@@ -80,11 +81,24 @@ function DateValue({ value, withTime = false }: { value: string | null | undefin
     : <span className={styles.muted}>Não informado</span>;
 }
 
+function statusBadge(item: PlatformSubscriptionItem) {
+  if (item.status === "trialing" && item.trialManagement?.action === "reactivate") {
+    return { label: "Teste vencido", tone: "warning" } as const;
+  }
+  return lookup(subscriptionStatuses, item.status, unknownStatus);
+}
+
 function itemKey(item: PlatformSubscriptionItem) {
   return `${item.stage}:${item.id}`;
 }
 
-function SubscriptionDetails({ item, onClose, opener }: { item: PlatformSubscriptionItem; onClose: () => void; opener: HTMLButtonElement }) {
+function SubscriptionDetails({ item, onClose, opener, onResult }: {
+  item: PlatformSubscriptionItem;
+  onClose: () => void;
+  opener: HTMLButtonElement;
+  onResult: (notice: TrialNotice) => void;
+}) {
+  const [saving, setSaving] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
   const titleId = useId();
@@ -103,10 +117,10 @@ function SubscriptionDetails({ item, onClose, opener }: { item: PlatformSubscrip
   }, [opener]);
 
   return <dialog ref={dialog} className={`modal-panel modal-panel-md ${styles.detailsDialog}`} aria-labelledby={titleId}
-    onCancel={event => { event.preventDefault(); event.stopPropagation(); onClose(); }}>
+    onCancel={event => { event.preventDefault(); event.stopPropagation(); if (!saving) onClose(); }}>
     <header className="modal-header">
       <h2 id={titleId} className="modal-title">Detalhes da assinatura</h2>
-      <button ref={closeButton} className="modal-close" type="button" aria-label="Fechar" onClick={onClose}>
+      <button ref={closeButton} className="modal-close" type="button" aria-label="Fechar" disabled={saving} onClick={onClose}>
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
       </button>
     </header>
@@ -118,7 +132,7 @@ function SubscriptionDetails({ item, onClose, opener }: { item: PlatformSubscrip
       <dl className={styles.detailsGrid}>
         <div><dt>Plano</dt><dd>{lookup(plans, item.plan, "Não informado")}</dd></div>
         <div><dt>Ciclo</dt><dd>{lookup(cycles, item.cycle, "Não informado")}</dd></div>
-        <div><dt>Status da assinatura</dt><dd><Badge {...lookup(subscriptionStatuses, item.status, unknownStatus)}/></dd></div>
+        <div><dt>Status da assinatura</dt><dd><Badge {...statusBadge(item)}/></dd></div>
         <div><dt>Etapa</dt><dd><Badge {...lookup(stages, item.stage, unknownStatus)}/></dd></div>
       </dl>
       <section className={styles.detailsHistory}>
@@ -136,10 +150,11 @@ function SubscriptionDetails({ item, onClose, opener }: { item: PlatformSubscrip
           </> : <>
             <div><dt>Assinatura cadastrada</dt><dd><DateValue value={item.recordedAt} withTime/></dd></div>
             <div><dt>Vigência até</dt><dd><DateValue value={item.currentPeriodEnd} withTime/></dd></div>
-            {item.cancelAtPeriodEnd && <div><dt>Cancelamento</dt><dd><span className={styles.cancelNote}>Cancelamento agendado</span></dd></div>}
+            {item.cancelAtPeriodEnd && item.trialManagement?.action !== "reactivate" && <div><dt>Cancelamento</dt><dd><span className={styles.cancelNote}>Cancelamento agendado</span></dd></div>}
           </>}
         </dl>
       </section>
+      <LocalTrialForm key={item.trialManagement?.revision} item={item} saving={saving} onSaving={setSaving} onResult={onResult}/>
     </div>
   </dialog>;
 }
@@ -147,7 +162,7 @@ function SubscriptionDetails({ item, onClose, opener }: { item: PlatformSubscrip
 function Row({ item, onDetails }: { item: PlatformSubscriptionItem; onDetails: (item: PlatformSubscriptionItem, opener: HTMLButtonElement) => void }) {
   const identityId = useId();
   const contactId = useId();
-  const status = lookup(subscriptionStatuses, item.status, unknownStatus);
+  const status = statusBadge(item);
   const stage = lookup(stages, item.stage, unknownStatus);
   const invitation = item.invitationStatus ? lookup(invitations, item.invitationStatus, unknownStatus) : null;
   return <tr role="row">
@@ -169,7 +184,7 @@ function Row({ item, onDetails }: { item: PlatformSubscriptionItem; onDetails: (
     <td role="cell">
       <span className={styles.mobileLabel} aria-hidden="true">Status da assinatura</span>
       <Badge {...status}/>
-      {item.cancelAtPeriodEnd && <span className={styles.cancelNote}>Cancelamento agendado</span>}
+      {item.cancelAtPeriodEnd && item.trialManagement?.action !== "reactivate" && <span className={styles.cancelNote}>Cancelamento agendado</span>}
     </td>
     <td role="cell">
       <span className={styles.mobileLabel} aria-hidden="true">Datas</span>
@@ -221,6 +236,8 @@ async function listSubscriptions(filter: FilterState, signal: AbortSignal) {
 export function PlatformSubscriptionsPanel({ userId }: { userId?: string }) {
   const [filter, setFilter] = useState<FilterState>({ stage: "all", page: 1, ...emptyFilters });
   const [searchDraft, setSearchDraft] = useState("");
+  const client = useQueryClient();
+  const [notice, setNotice] = useState<TrialNotice | null>(null);
   const [selection, setSelection] = useState<{ key: string; userId?: string; opener: HTMLButtonElement } | null>(null);
   const { stage, page, search, plan, status, cycle } = filter;
   const query = useQuery({
@@ -238,7 +255,14 @@ export function PlatformSubscriptionsPanel({ userId }: { userId?: string }) {
   if (selection && !selectedItem) setSelection(null);
 
   function showDetails(item: PlatformSubscriptionItem, opener: HTMLButtonElement) {
+    setNotice(null);
     setSelection({ key: itemKey(item), userId, opener });
+  }
+
+  function finishTrialChange(result: TrialNotice) {
+    setSelection(null);
+    setNotice(result);
+    void client.invalidateQueries({ queryKey: ["platform-subscriptions", userId] });
   }
   const pageCount = data ? Math.max(1, Math.ceil(data.totalCount / data.pageSize)) : undefined;
   const canPrev = page > 1 && !query.isFetching;
@@ -268,6 +292,10 @@ export function PlatformSubscriptionsPanel({ userId }: { userId?: string }) {
   }
 
   return <section className={styles.shell} aria-label="Acompanhamento de assinaturas">
+    {notice && <div className={styles.trialNotice} role={notice.error ? "alert" : "status"}>
+      <span>{notice.message}</span>
+      <button type="button" className="btn btn-ghost btn-sm" onClick={() => setNotice(null)}>Dispensar</button>
+    </div>}
     <section className={styles.metrics} aria-label="Indicadores filtrados" aria-busy={query.isFetching}>
       <dl className={styles.metricGrid} aria-live="polite">
         <Metric label="Total filtrado" value={total}/>
@@ -365,6 +393,6 @@ export function PlatformSubscriptionsPanel({ userId }: { userId?: string }) {
         </nav>
       </footer>
     </div>
-    {selection && selectedItem && <SubscriptionDetails item={selectedItem} opener={selection.opener} onClose={() => setSelection(null)}/>}
+    {selection && selectedItem && <SubscriptionDetails item={selectedItem} opener={selection.opener} onResult={finishTrialChange} onClose={() => setSelection(null)}/>}
   </section>;
 }
