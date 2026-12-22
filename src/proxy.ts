@@ -17,6 +17,7 @@ export function proxy(request: NextRequest) {
 
   const url = request.nextUrl.clone();
   const credentials = new Set(["email", "password", "cpf", "accesstoken", "refreshtoken"]);
+  if (pathname === "/institucional/cadastro") credentials.add("token");
   let cleaned = false;
 
   for (const key of [...url.searchParams.keys()]) {
@@ -36,4 +37,4 @@ export function proxy(request: NextRequest) {
   return response;
 }
 
-export const config = { matcher: ["/", "/portal", "/backend/:path*"] };
+export const config = { matcher: ["/", "/portal", "/institucional/cadastro", "/backend/:path*"] };

@@ -2,11 +2,16 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import styles from "./institutional.module.css";
 import { Icon, type IconName } from "./institutional-icons";
 import { ClinicDemo } from "./clinic-demo";
 import catalog from "./plan-catalog.json";
+
+import { subscriptionAvailability } from "@/services/subscriptions-api";
+import { SubscriptionSignupDialog } from "./subscription-signup-dialog";
+
+import { SubscriptionResendForm } from "./subscription-resend-form";
 import { Brand } from "./institutional-brand";
 
 type PlanId = keyof typeof catalog.plans;
@@ -36,16 +41,41 @@ const questions = [
 type Plan = (typeof plans)[number];
 const links = [["Início", "inicio"], ["Recursos", "recursos"], ["Planos", "planos"], ["Dúvidas", "duvidas"]] as const;
 
+function subscribeToLocation(listener: () => void) {
+  window.addEventListener("popstate", listener);
+  return () => window.removeEventListener("popstate", listener);
+}
+
+function subscriptionReturnStatus() {
+  return new URLSearchParams(window.location.search).get("assinatura");
+}
+
 export function InstitutionalPage() {
   const [annual, setAnnual] = useState(false);
   const [active, setActive] = useState("inicio");
   const [menuOpen, setMenuOpen] = useState(false);
   const [selectedPlan, setSelectedPlan] = useState<Plan | null>(null);
   const [demoVersion, setDemoVersion] = useState(0);
+  const [signupEnabled, setSignupEnabled] = useState(false);
+  const [signupPlan, setSignupPlan] = useState<Plan | null>(null);
+  const returnStatus = useSyncExternalStore(subscribeToLocation, subscriptionReturnStatus, () => null);
   const dialog = useRef<HTMLDialogElement>(null);
   const videoDialog = useRef<HTMLDialogElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const priceFor = (plan: Plan) => annual ? plan.annualCents / 1200 : plan.monthlyCents / 100;
+
+  const billingCycle = annual ? "annual" : "monthly";
+
+  useEffect(() => {
+    let mounted = true;
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 5_000);
+    const request = window.location.protocol === "file:" ? Promise.resolve(null) : subscriptionAvailability(controller.signal);
+    void request.then(value => { if (mounted && value?.enabled && value.registrationByEmail) setSignupEnabled(true); })
+      .catch(() => { /* Keep only the demo when the sandbox cannot be reached. */ })
+      .finally(() => { window.clearTimeout(timeout); });
+    return () => { mounted = false; controller.abort(); window.clearTimeout(timeout); };
+  }, []);
 
   useEffect(() => {
     function syncActive() {
@@ -102,6 +132,8 @@ export function InstitutionalPage() {
     </header>
 
     <main>
+      {returnStatus === "sucesso" && signupEnabled && (<section className={styles.subscriptionReturn} aria-label="Próxima etapa da assinatura"><div className={styles.subscriptionNotice} role="status"><div><strong>Verifique seu e-mail para concluir o cadastro</strong><p>A liberação depende da confirmação do pagamento. Se elegível, você poderá receber um convite por e-mail com validade de 24 horas. Confira a caixa de entrada e o spam.</p></div><Link href="/" className={styles.secondary}>Já concluiu? Entrar <Icon name="arrow" size={17}/></Link></div><SubscriptionResendForm compact/></section>)}
+      {returnStatus === "cancelada" && signupEnabled && <div className={styles.subscriptionNotice} role="status"><div><strong>Checkout cancelado</strong><p>Para retomar, use o mesmo e-mail, plano e ciclo. Se não for possível reabrir o checkout, finalize a janela da Stripe já aberta ou aguarde a expiração da sessão anterior.</p></div><a href="#planos" className={styles.secondary}>Retomar assinatura <Icon name="arrow" size={17}/></a></div>}
       <section className={styles.hero} aria-labelledby="hero-title">
         <div className={styles.heroCopy}>
           <h1 id="hero-title">Sua clínica em dia.<br/>Mais tempo para<br/> <span>cuidar.</span></h1>
@@ -121,6 +153,7 @@ export function InstitutionalPage() {
       <section id="planos" className={styles.plans} aria-labelledby="plans-title">
         <div className={styles.container}>
           <div className={styles.sectionHeading}><h2 id="plans-title">Planos para cada fase da sua clínica</h2><p>Escolha os recursos que fazem sentido para a sua rotina.</p></div>
+          {signupEnabled && <p className={styles.planRecovery}>Já assinou e precisa concluir o cadastro? <Link href="/institucional/cadastro">Recuperar convite de cadastro <Icon name="arrow" size={16}/></Link></p>}
           <fieldset className={styles.billing}><legend className={styles.srOnly}>Periodicidade de cobrança</legend>
             <button type="button" aria-pressed={!annual} className={!annual ? styles.billingActive : ""} onClick={() => setAnnual(false)}>Mensal</button>
             <button type="button" aria-pressed={annual} className={annual ? styles.billingActive : ""} onClick={() => setAnnual(true)}>Anual <span>-{catalog.annualDiscountPercent}%</span></button>
@@ -131,13 +164,17 @@ export function InstitutionalPage() {
               <span className={styles.planIcon}><Icon name={plan.icon} size={23}/></span>
               <h3>{plan.name}</h3><p className={styles.planDescription}>{plan.description}</p>
               <div className={styles.price} aria-live="polite"><strong>{currency(priceFor(plan))}</strong><span>/mês</span></div>
-              <p className={styles.billingDetail}>{annual ? `${currency(plan.annualCents / 100)} a cada 12 meses` : "Valor mensal"}</p>
-              <button type="button" className={plan.recommended ? styles.primary : styles.secondary} onClick={() => openDemo(plan)}>Conhecer {plan.name} <Icon name="arrow" size={18}/></button>
+              <p className={styles.billingDetail}>{annual ? `${currency(plan.annualCents / 100)} a cada 12 meses` : "Cobrança mensal"}</p>
+              <button type="button" className={plan.recommended && !signupEnabled ? styles.primary : styles.secondary} onClick={() => openDemo(plan)}>Conhecer {plan.name} <Icon name="arrow" size={18}/></button>
+              {signupEnabled && <button className={styles.signupButton} type="button" onClick={() => setSignupPlan(plan)}>Assinar {plan.name} <Icon name="arrow" size={17}/></button>}
+
               <div className={styles.planDivider}/>
               <ul>{plan.features.map(feature => <li key={feature}><Icon name="check" size={17}/>{feature}</li>)}</ul>
             </article>)}
           </div>
           <p className={styles.pricingNote}>Planos e valores ilustrativos, sujeitos a definição comercial.</p>
+          {signupEnabled && <p className={styles.testCheckoutNote}>Ambiente de teste da Stripe. Não há cobrança real. Após a confirmação, você receberá um convite para cadastrar a clínica.</p>}
+
         </div>
       </section>
 
@@ -164,11 +201,12 @@ export function InstitutionalPage() {
 
     <dialog ref={dialog} className={styles.dialog} aria-labelledby="demo-title" onClose={() => { if (window.location.hash === "#demo") window.history.replaceState(null, "", window.location.pathname + window.location.search); }} onClick={event => { if (event.target === dialog.current) dialog.current?.close(); }}>
       <div className={styles.dialogInner}>
-        <div className={styles.dialogHeading}><div><h2 id="demo-title">{selectedPlan ? `Conheça o plano ${selectedPlan.name}` : "Conheça o HealthManager"}</h2><p>{selectedPlan ? `${currency(priceFor(selectedPlan))}/mês · ${annual ? `${currency(selectedPlan.annualCents / 100)} por ano` : "Valor mensal"} · Valor ilustrativo` : "Veja exemplos de como a plataforma funciona."}</p></div><button type="button" aria-label="Fechar demonstração" onClick={() => dialog.current?.close()}><Icon name="close" size={24}/></button></div>
+        <div className={styles.dialogHeading}><div><h2 id="demo-title">{selectedPlan ? `Conheça o plano ${selectedPlan.name}` : "Conheça o HealthManager"}</h2><p>{selectedPlan ? `${currency(priceFor(selectedPlan))}/mês · ${annual ? `${currency(selectedPlan.annualCents / 100)} por ano` : "Pagamento mensal"} · Valor ilustrativo` : "Veja exemplos de como a plataforma funciona."}</p></div><button type="button" aria-label="Fechar demonstração" onClick={() => dialog.current?.close()}><Icon name="close" size={24}/></button></div>
         {selectedPlan && <p className={styles.dialogPlanFeatures}>{selectedPlan.features.join(" · ")}</p>}
         <ClinicDemo key={demoVersion} />
       </div>
     </dialog>
+    {signupPlan && signupEnabled && <SubscriptionSignupDialog plan={signupPlan.id} planName={signupPlan.name} cycle={billingCycle} priceLabel={annual ? `${currency(signupPlan.annualCents / 100)} por ano` : `${currency(signupPlan.monthlyCents / 100)}/mês`} onClose={() => setSignupPlan(null)}/>}
+
   </div>;
 }
-

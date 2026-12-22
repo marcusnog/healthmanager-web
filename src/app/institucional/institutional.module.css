@@ -173,3 +173,88 @@
   .videoInner { padding:12px; }
   .videoDialog .dialogHeading h2 { font-size:19px; }
 }
+.testCheckoutLink { display:flex; align-items:center; justify-content:space-between; gap:8px; color:var(--institutional-brand)!important; font-weight:650; font-size:12px; margin-top:8px; padding:7px 0; min-height:35px; }
+.testCheckoutLink:hover { text-decoration:underline; }
+.testCheckoutLink svg { flex:none; }
+.testCheckoutNote { color:#645bc0; text-align:center; font-size:12px; margin:8px 0 0; }
+.subscriptionNotice { max-width:1180px; margin:21px auto 0; display:flex; justify-content:space-between; align-items:center; gap:18px; background:#f3f1ff; border:1px solid #dedafb; padding:16px 20px; border-radius:9px; color:#292351; }
+.subscriptionNotice strong { display:block; font-size:16px; }
+.subscriptionNotice p { margin:3px 0 0; font-size:14px; color:#5b5675; }
+.subscriptionNotice .secondary { flex:none; }
+.signupButton { display:flex; align-items:center; justify-content:space-between; gap:8px; width:100%; min-height:44px; margin-top:9px; padding:9px 13px; border-radius:8px; border:1px solid var(--institutional-brand); color:white; background:var(--institutional-brand); text-align:left; font-size:13px; font-weight:650; }
+.signupButton:hover { background:#3f36bd; }
+.signupDialog { position:fixed; inset:0; margin:auto; padding:0; border:1px solid #dedee9; border-radius:14px; width:min(520px,calc(100vw - 28px)); max-width:calc(100vw - 28px); max-height:calc(100dvh - 28px); overflow:auto; background:#fff; color:var(--institutional-ink); box-shadow:0 16px 60px #15182d33; }
+.signupDialog::backdrop { background:#14162f94; }
+.signupInner { padding:24px; }
+.signupPrice { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-top:18px; background:#f1efff; border:1px solid #e4e1fb; border-radius:8px; padding:12px 14px; color:#5149bf; font-size:14px; }
+.signupForm { display:grid; gap:12px; margin-top:17px; }
+.signupForm label { display:grid; gap:4px; font-size:13px; font-weight:650; }
+.signupForm input { padding:10px 11px; border:1px solid #dcdde8; border-radius:7px; min-height:43px; font-size:14px; }
+.signupForm input:focus-visible { outline:2px solid #8c80ff; outline-offset:1px; }
+.signupForm input[aria-invalid=true] { border-color:#b83d3d; }
+.signupForm small,.signupError { color:#a22d2d; font-size:12px; margin:0; }
+.signupNote { color:var(--institutional-muted); margin:2px 0 4px; font-size:12px; }
+.signupForm button:disabled { opacity:.55; cursor:default; }
+@media (max-width:1240px) { .subscriptionNotice { margin-inline:30px; } }
+@media (max-width:480px) { .subscriptionNotice { margin-inline:20px; flex-wrap:wrap; padding:13px; } .subscriptionNotice p { font-size:13px; } .signupInner { padding:15px; } }
+.signupSecurityNote { border-top:1px solid #e9eaf2; margin:17px 0 0; padding-top:13px; color:var(--institutional-muted); font-size:12px; text-align:center; }
+.subscriptionReturn { max-width:1180px; margin:21px auto 0; background:#fff; border:1px solid #dedafb; border-radius:9px; overflow:hidden; }
+.subscriptionReturn .subscriptionNotice { margin:0; border:0; border-bottom:1px solid #dedafb; border-radius:0; }
+.resendBox { margin-top:22px; padding-top:20px; border-top:1px solid #e1e4ee; }
+.resendCompact { padding:16px 20px 18px; }
+.resendBox h2,.resendCompact h2 { font-size:15px; font-weight:680; margin:0 0 3px; }
+.resendBox > p,.resendCompact > p { color:var(--institutional-muted); font-size:13px; margin:0 0 10px; line-height:1.55; }
+.resendForm { display:flex; gap:10px; align-items:flex-end; }
+.resendForm label { display:grid; gap:4px; font-size:12px; font-weight:650; flex:1; max-width:370px; min-width:0; }
+.resendForm input { padding:10px 11px; border:1px solid #dcdde8; border-radius:7px; min-height:44px; font-size:14px; width:100%; min-width:0; }
+.resendForm input:focus-visible { outline:2px solid #8c80ff; outline-offset:1px; }
+.resendForm input[aria-invalid=true] { border-color:#b83d3d; }
+.resendForm small { color:#a22d2d; font-size:12px; }
+.resendForm button { flex:none; }
+.resendForm button:disabled { opacity:.58; cursor:default; }
+.resendBox p.resendHint,.resendCompact p.resendHint { font-size:12px; margin:9px 0 0; }
+.resendBox p.resendSuccess,.resendCompact p.resendSuccess { color:#21663f; margin:10px 0 0; }
+.resendBox p.signupError,.resendCompact p.signupError { color:#a22d2d; margin:10px 0 0; }
+.registrationPage { min-height:100dvh; background:#f8f9fc; padding:28px 24px 50px; }
+.registrationHeader { display:flex; align-items:center; justify-content:space-between; gap:12px; max-width:1060px; margin:0 auto 37px; }
+.registrationBack { display:flex; gap:7px; align-items:center; font-size:13px; font-weight:650; color:var(--institutional-brand)!important; }
+.registrationCard { width:min(100%,540px); margin:0 auto; padding:31px; border:1px solid #e0e3ed; border-radius:13px; background:#fff; box-shadow:0 5px 20px #35366508; }
+.registrationIcon { display:grid; place-items:center; background:#efedff; color:var(--institutional-brand); width:49px; height:49px; border-radius:10px; }
+.registrationCard h1 { margin:17px 0 8px; font-weight:700; font-size:28px; letter-spacing:-.038em; line-height:1.2; }
+.registrationIntro { color:var(--institutional-muted); margin:0 0 23px; line-height:1.65; font-size:14px; }
+.registrationCard .signupForm { gap:15px; margin-top:0; }
+.registrationCard .signupForm button[type=submit] { margin-top:4px; }
+.registrationLogin { font-size:13px; margin:22px 0 0; padding-top:17px; border-top:1px solid #eaecf2; text-align:center; color:var(--institutional-muted); }
+.registrationLogin a { color:var(--institutional-brand)!important; font-weight:650; }
+.registrationHelp { margin-top:18px; }
+.registrationHelp summary { color:var(--institutional-brand); cursor:pointer; font-weight:650; font-size:13px; }
+.registrationHelp .resendBox { margin-top:14px; padding-top:14px; }
+.registrationHelpText { color:var(--institutional-muted); font-size:13px; line-height:1.6; margin:18px 0 0; }
+.registrationSuccessful { padding:36px; }
+.registrationSuccessIcon { width:60px; height:60px; border-radius:12px; background:#eaf7ef; color:#21744e; }
+.registrationSuccessful h1 { margin-top:20px; font-size:30px; }
+.registrationCard h1:focus { outline:2px solid var(--institutional-brand); outline-offset:5px; border-radius:2px; }
+.registrationNext { display:flex; align-items:flex-start; gap:12px; padding:17px; background:#f5f6fc; border:1px solid #e5e7f3; border-radius:9px; margin:0 0 19px; }
+.registrationNextIcon { display:grid; place-items:center; width:38px; height:38px; flex:none; border-radius:7px; background:#eeedff; color:var(--institutional-brand); }
+.registrationNext strong { display:block; font-size:14px; font-weight:680; margin:1px 0 4px; }
+.registrationNext p { color:var(--institutional-muted); font-size:13px; line-height:1.55; margin:0; }
+.registrationEnter { display:flex; justify-content:space-between; width:100%; min-height:48px; }
+.planRecovery { display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:5px 9px; text-align:center; margin:13px 0 0; color:var(--institutional-muted); font-size:13px; line-height:1.45; }
+.planRecovery a,.signupRecovery { display:inline-flex; align-items:center; gap:5px; color:var(--institutional-brand)!important; font-weight:650; text-decoration:underline; text-underline-offset:3px; }
+.signupRecovery { justify-self:start; font-size:12px; min-height:25px; }
+@media(max-width:1240px) { .subscriptionReturn { margin-inline:30px; } }
+@media(max-width:480px) {
+  .subscriptionReturn { margin-inline:20px; }
+  .resendCompact { padding:15px; }
+  .resendForm { flex-direction:column; align-items:stretch; gap:8px; }
+  .resendForm label { max-width:none; }
+  .registrationPage { padding:20px 16px 32px; }
+  .registrationHeader { margin-bottom:23px; }
+  .registrationHeader .brand { font-size:18px; gap:5px; }
+  .registrationHeader .brand svg { width:30px; height:30px; }
+  .registrationBack { font-size:12px; }
+  .registrationCard { padding:22px; }
+  .registrationCard h1 { font-size:25px; }
+  .registrationNext { padding:14px; gap:10px; }
+  .planRecovery { font-size:12px; }
+}
