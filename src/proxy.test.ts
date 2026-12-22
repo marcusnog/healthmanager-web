@@ -11,6 +11,13 @@ describe("login URL protection", () => {
     expect(response.headers.get("referrer-policy")).toBe("no-referrer");
   });
 
+  it("removes invite tokens incorrectly provided in the query instead of the browser fragment", () => {
+    const response = proxy(new NextRequest("https://example.test/institucional/cadastro?token=mock-token"));
+    expect(response.headers.get("location")).toBe("https://example.test/institucional/cadastro");
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(response.headers.get("referrer-policy")).toBe("no-referrer");
+  });
+
   it("removes patient portal credentials", () => {
     const response = proxy(new NextRequest("https://example.test/portal?cpf=test&accessToken=secret&refreshToken=secret"));
     expect(response.headers.get("location")).toBe("https://example.test/portal");
@@ -53,11 +60,11 @@ describe("public backend proxy", () => {
     ["PUT", "/backend/platform/subscriptions/id/trial"],
     ["POST", "/backend/platform/subscriptions/id/activate"],
     ["GET", "/backend/platform/other"],
-    ["GET", "/backend/subscriptions/availability"],
+    ["POST", "/backend/subscriptions/availability"],
     ["GET", "/backend/subscriptions/current"],
-    ["POST", "/backend/subscriptions/signups"],
-    ["POST", "/backend/subscriptions/complete"],
-    ["POST", "/backend/subscriptions/resend"],
+    ["GET", "/backend/subscriptions/signups"],
+    ["GET", "/backend/subscriptions/complete"],
+    ["GET", "/backend/subscriptions/resend"],
     ["POST", "/backend/subscriptions/sync"],
     ["POST", "/backend/subscriptions/portal"],
     ["POST", "/backend/webhooks/stripe/subscriptions"],
@@ -78,6 +85,10 @@ describe("public backend proxy", () => {
   it.each([
     ["POST", "/auth/login"],
     ["GET", "/auth/clinic-access"],
+    ["GET", "/subscriptions/availability"],
+    ["POST", "/subscriptions/signups"],
+    ["POST", "/subscriptions/complete"],
+    ["POST", "/subscriptions/resend"],
     ["GET", "/platform/subscriptions?stage=pending&page=2&pageSize=20"],
     ["GET", "/platform/subscriptions/expiring-trials?days=7&search=Aurora"],
     ["GET", "/platform/subscriptions/expired-trials?days=7&search=Aurora"],

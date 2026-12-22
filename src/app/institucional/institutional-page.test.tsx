@@ -1,24 +1,104 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { InstitutionalPage } from "./institutional-page";
+import { navigateToStripe } from "@/services/subscriptions-api";
 
-beforeEach(() => { window.history.replaceState(null, "", "/institucional"); });
+vi.mock("@/services/subscriptions-api", async importOriginal => ({
+  ...await importOriginal<typeof import("@/services/subscriptions-api")>(),
+  navigateToStripe: vi.fn(),
+}));
+
+const mockFetch = vi.fn();
+const jsonResponse = (data: unknown, status = 200) => ({ ok: status < 400, status, json: async () => data });
+
+beforeEach(() => {
+  mockFetch.mockReset().mockResolvedValue(jsonResponse({ enabled: false }));
+  vi.stubGlobal("fetch", mockFetch);
+  vi.mocked(navigateToStripe).mockReset();
+  window.history.replaceState(null, "", "/institucional");
+});
+
 afterEach(() => { vi.unstubAllGlobals(); window.history.replaceState(null, "", "/"); });
 
-describe("página institucional de produção", () => {
-  it.each(["sucesso", "cancelada"])("mantém apenas demonstração e preços ilustrativos mesmo com parâmetros de checkout (%s)", status => {
-    const fetch = vi.fn();
-    vi.stubGlobal("fetch", fetch);
-    window.history.replaceState(null, "", `/institucional?assinatura=${status}#planos`);
-    render(<InstitutionalPage/>);
-    expect(screen.getByText(/Planos e valores ilustrativos/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Conhecer Essencial" })).toBeVisible();
-    expect(screen.queryByRole("button", { name: /^Assinar/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: /Testar assinatura|Recuperar convite/ })).not.toBeInTheDocument();
-    expect(screen.queryByText(/Checkout Stripe|Checkout cancelado|Verifique seu e-mail/)).not.toBeInTheDocument();
-    expect(fetch).not.toHaveBeenCalled();
+describe("página institucional", () => {
+  it("mantém o protótipo sem checkout da Stripe quando não há configuração", () => {
+    render(<InstitutionalPage />);
+    expect(screen.queryByRole("link", { name: /Testar assinatura/ })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Stripe em ambiente de teste/)).not.toBeInTheDocument();
   });
 
+  it("ignora um retorno sem confirmação e uma API sem suporte ao convite", async () => {
+    mockFetch.mockResolvedValueOnce(jsonResponse({ enabled: true }));
+    window.history.replaceState(null, "", "/institucional?assinatura=sucesso");
+    render(<InstitutionalPage/>);
+    await waitFor(() => expect(mockFetch).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole("button", { name: /Assinar Essencial/ })).toBeNull();
+    expect(screen.queryByText("Verifique seu e-mail para concluir o cadastro")).toBeNull();
+    expect(navigateToStripe).not.toHaveBeenCalled();
+  });
+
+  it("pede apenas e-mail antes do checkout com cadastro por convite", async () => {
+    mockFetch.mockResolvedValueOnce(jsonResponse({ enabled: true, registrationByEmail: true })).mockResolvedValueOnce(jsonResponse({ checkoutUrl: "https://checkout.stripe.com/c/pay/cs_test_mock" }));
+    render(<InstitutionalPage/>);
+    fireEvent.click(await screen.findByRole("button", { name: "Assinar Essencial" }));
+    const dialog = within(screen.getByRole("dialog", { name: "Assinar Essencial" }));
+    expect(dialog.queryByLabelText("Nome da clínica")).not.toBeInTheDocument();
+    expect(dialog.queryByLabelText("Senha de acesso")).not.toBeInTheDocument();
+    fireEvent.change(dialog.getByLabelText("E-mail do administrador"), { target: { value: "admin@example.test" } });
+    fireEvent.click(dialog.getByRole("button", { name: /Continuar para pagamento/ }));
+    await waitFor(() => expect(navigateToStripe).toHaveBeenCalledOnce());
+    const body = JSON.parse(mockFetch.mock.calls[1][1].body);
+    expect(body).toEqual({ adminEmail: "admin@example.test", plan: "essencial", cycle: "monthly", attemptId: expect.stringMatching(/^[0-9a-f-]{36}$/) });
+  });
+
+  it("disponibiliza recuperação do convite na seção de planos sem iniciar checkout", async () => {
+    mockFetch.mockResolvedValueOnce(jsonResponse({ enabled: true, registrationByEmail: true }));
+    window.history.replaceState(null, "", "/institucional#planos");
+    render(<InstitutionalPage/>);
+    const plans = screen.getByRole("region", { name: "Planos para cada fase da sua clínica" });
+    expect(await within(plans).findByRole("link", { name: "Recuperar convite de cadastro" })).toHaveAttribute("href", "/institucional/cadastro");
+    expect(navigateToStripe).not.toHaveBeenCalled();
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("não disponibiliza recuperação em planos quando o sandbox está desabilitado", async () => {
+    mockFetch.mockResolvedValueOnce(jsonResponse({ enabled: false, registrationByEmail: true }));
+    render(<InstitutionalPage/>);
+    await waitFor(() => expect(mockFetch).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole("link", { name: "Recuperar convite de cadastro" })).not.toBeInTheDocument();
+  });
+
+  it("oferece recuperação no erro do checkout por e-mail sem colocar o endereço na URL", async () => {
+    mockFetch.mockResolvedValueOnce(jsonResponse({ enabled: true, registrationByEmail: true }))
+      .mockResolvedValueOnce(jsonResponse({ detail: "Não foi possível iniciar o checkout." }, 409));
+    render(<InstitutionalPage/>);
+    fireEvent.click(await screen.findByRole("button", { name: "Assinar Essencial" }));
+    const dialog = within(screen.getByRole("dialog", { name: "Assinar Essencial" }));
+    expect(dialog.queryByRole("link", { name: "Já pagou? Recupere o convite" })).not.toBeInTheDocument();
+    fireEvent.change(dialog.getByLabelText("E-mail do administrador"), { target: { value: "admin@example.test" } });
+    fireEvent.click(dialog.getByRole("button", { name: /Continuar para pagamento/ }));
+    expect(await dialog.findByRole("alert")).toHaveTextContent("Não foi possível iniciar o checkout");
+    expect(dialog.getByRole("link", { name: "Já pagou? Recupere o convite" })).toHaveAttribute("href", "/institucional/cadastro");
+    expect(navigateToStripe).not.toHaveBeenCalled();
+  });
+
+  it("avisa que o acesso depende da confirmação após retorno do checkout", async () => {
+    mockFetch.mockResolvedValueOnce(jsonResponse({ enabled: true, registrationByEmail: true }));
+    window.history.replaceState(null, "", "/institucional?assinatura=sucesso");
+    render(<InstitutionalPage/>);
+    expect(await screen.findByText("Verifique seu e-mail para concluir o cadastro")).toBeInTheDocument();
+    expect(screen.getByText(/A liberação depende da confirmação do pagamento/)).toBeVisible();
+    expect(screen.getByText(/validade de 24 horas/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Solicitar novo link" })).toBeInTheDocument();
+  });
+
+  it("informa cancelamento sem afirmar que a assinatura foi ativada", async () => {
+    mockFetch.mockResolvedValueOnce(jsonResponse({ enabled: true, registrationByEmail: true }));
+    window.history.replaceState(null, "", "/institucional?assinatura=cancelada#planos");
+    render(<InstitutionalPage/>);
+    expect(await screen.findByText("Checkout cancelado")).toBeInTheDocument();
+    expect(screen.getByText(/mesmo e-mail, plano e ciclo/)).toBeInTheDocument();
+  });
   it("carrega e reproduz o vídeo somente após abertura, e libera a mídia ao abrir a demo interativa", () => {
     const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
     const pause = vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => undefined);
