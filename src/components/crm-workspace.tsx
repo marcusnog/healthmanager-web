@@ -18,6 +18,7 @@ import { ReportsPanel } from "@/modules/reports/reports-panel";
 import { ReportAssistant } from "@/modules/assistant/report-assistant";
 import { SettingsPanel } from "@/modules/settings/settings-panel";
 import { PlatformSubscriptionsPanel } from "@/modules/subscriptions/platform-subscriptions-panel";
+import { ClinicSubscriptionPanel } from "@/modules/subscriptions/clinic-subscription-panel";
 import { HealthInsuranceList } from "@/modules/health-insurances/health-insurance-list";
 import { SpecialtyList } from "@/modules/specialties/specialty-list";
 import { AvailabilityList } from "@/modules/availabilities/availability-list";
@@ -52,6 +53,7 @@ type Section =
   | "usuarios"
   | "configuracoes"
   | "platform-subscriptions"
+  | "clinic-subscription"
   | "clinical-settings"
   | "prescription-documents";
 
@@ -173,6 +175,7 @@ const NAV: { group: typeof NAV_GROUPS[number]; section: Section; icon: React.Rea
   { group: "Administração", section: "clinical-settings", icon: <HealthIcon />, label: "Config. clínicas" },
   { group: "Administração", section: "usuarios", icon: <MedicosIcon />, label: "Usuários" },
   { group: "Administração", section: "configuracoes", icon: <ConfigIcon />,     label: "Configurações" },
+  { group: "Administração", section: "clinic-subscription", icon: <FinanceiroIcon />, label: "Minha assinatura" },
 ];
 
 const PLATFORM_NAV: typeof NAV = [
@@ -184,7 +187,7 @@ const NAV_FOR_ROLE = (role: ClinicRole, permissions?: string[]) => {
   if (role === "PlatformAdmin") return PLATFORM_NAV;
   if (permissions?.some(p => p.startsWith("screen."))) {
     return NAV.filter(n => {
-      if (n.section === "relatorios") return role === "Admin";
+      if (n.section === "relatorios" || n.section === "clinic-subscription") return role === "Admin";
       const screen = n.section === "prescription-documents" ? "clinical-settings" : n.section;
       return permissions.includes(`screen.${screen}`) && (n.section !== "usuarios" || role === "Admin");
     });
@@ -201,7 +204,7 @@ const NAV_FOR_ROLE = (role: ClinicRole, permissions?: string[]) => {
       // finance items when the role has the granular permission for them
       return n.permission !== undefined && hasGranular && (permissions ?? []).includes(n.permission);
     }
-    if (n.section === "usuarios" || n.section === "relatorios") return role === "Admin";
+    if (n.section === "usuarios" || n.section === "relatorios" || n.section === "clinic-subscription") return role === "Admin";
     if (!n.permission) return true;
     return !hasGranular || (permissions ?? []).includes(n.permission);
   });
@@ -228,6 +231,7 @@ financeiro:     { title: "Contas a receber", subtitle: "Recebíveis, pagamentos 
   usuarios: { title: "Usuários e acessos", subtitle: "Cadastros, perfis e telas liberadas" },
   configuracoes:  { title: "Configurações",    subtitle: "Configurações operacionais" },
   "platform-subscriptions": { title: "Assinaturas", subtitle: "Acompanhe as contratações e cadastros da plataforma" },
+  "clinic-subscription": { title: "Minha assinatura", subtitle: "Plano contratado e situação da assinatura da clínica" },
 };
 
 const DOCTOR_SECTION_TITLE: Record<string, { title: string; subtitle: string }> = {
@@ -769,6 +773,11 @@ case "financeiro":
         );
       case "configuracoes":
         return <SettingsPanel role={sessionRole} />;
+      case "clinic-subscription": {
+        if (sessionRole !== "Admin") return null;
+        const clinicId = readAuthSession()?.clinicId;
+        return <ClinicSubscriptionPanel key={clinicId} clinicId={clinicId} />;
+      }
       case "platform-subscriptions": {
         if (sessionRole !== "PlatformAdmin") return null;
         const userId = readAuthSession()?.userId;
