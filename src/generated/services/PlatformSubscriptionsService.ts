@@ -2,6 +2,7 @@
 /* istanbul ignore file */
 /* tslint:disable */
 /* eslint-disable */
+import type { ExpiredTrialsResponse } from '../models/ExpiredTrialsResponse';
 import type { ExpiringTrialsResponse } from '../models/ExpiringTrialsResponse';
 import type { LocalTrialResult } from '../models/LocalTrialResult';
 import type { ManageLocalTrialRequest } from '../models/ManageLocalTrialRequest';
@@ -118,6 +119,43 @@ export class PlatformSubscriptionsService {
             url: '/platform/subscriptions/expiring-trials',
             query: {
                 'days': days,
+                'search': search,
+                'page': page,
+                'pageSize': pageSize,
+            },
+            errors: {
+                400: `Parâmetros inválidos`,
+                401: `Não autenticado`,
+                403: `Acesso restrito à plataforma`,
+            },
+        });
+    }
+    /**
+     * Testes locais vencidos por clínica e período (PlatformAdmin)
+     * @param days Dias incluindo hoje. Padrão de 30 dias. Use 0 para todos ou omita para informar from e to.
+     * @param from
+     * @param to
+     * @param search
+     * @param page
+     * @param pageSize
+     * @returns ExpiredTrialsResponse Testes vencidos por data de vencimento decrescente
+     * @throws ApiError
+     */
+    public static listExpiredTrials(
+        days?: 0 | 7 | 30 | 90,
+        from?: string,
+        to?: string,
+        search?: string,
+        page: number = 1,
+        pageSize: number = 20,
+    ): CancelablePromise<ExpiredTrialsResponse> {
+        return __request(OpenAPI, {
+            method: 'GET',
+            url: '/platform/subscriptions/expired-trials',
+            query: {
+                'days': days,
+                'from': from,
+                'to': to,
                 'search': search,
                 'page': page,
                 'pageSize': pageSize,

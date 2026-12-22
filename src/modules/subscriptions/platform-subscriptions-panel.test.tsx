@@ -4,10 +4,10 @@ import type { PlatformSubscriptionItem } from "@/generated";
 import { renderWithProviders } from "@/test/render";
 import { PlatformSubscriptionsPanel } from "./platform-subscriptions-panel";
 
-const { listExpiringTrials, listPlatformSubscriptions, manageLocalTrial, listTrialReminders, resendTrialReminder } = vi.hoisted(() => ({
-  listExpiringTrials: vi.fn(), listPlatformSubscriptions: vi.fn(), manageLocalTrial: vi.fn(), listTrialReminders: vi.fn(), resendTrialReminder: vi.fn(),
+const { listExpiredTrials, listExpiringTrials, listPlatformSubscriptions, manageLocalTrial, listTrialReminders, resendTrialReminder } = vi.hoisted(() => ({
+  listExpiredTrials: vi.fn(), listExpiringTrials: vi.fn(), listPlatformSubscriptions: vi.fn(), manageLocalTrial: vi.fn(), listTrialReminders: vi.fn(), resendTrialReminder: vi.fn(),
 }));
-vi.mock("@/services/api", () => ({ PlatformSubscriptionsService: { listExpiringTrials, listPlatformSubscriptions, manageLocalTrial, listTrialReminders, resendTrialReminder } }));
+vi.mock("@/services/api", () => ({ PlatformSubscriptionsService: { listExpiredTrials, listExpiringTrials, listPlatformSubscriptions, manageLocalTrial, listTrialReminders, resendTrialReminder } }));
 
 const awaiting: PlatformSubscriptionItem = {
   id: "00000000-0000-4000-8000-000000000001", stage: "pending", recordedAt: "2026-12-20T15:30:00Z",
@@ -26,7 +26,58 @@ function metricValue(label: string) {
 }
 
 describe("painel de assinaturas da plataforma", () => {
-  beforeEach(() => { listExpiringTrials.mockReset(); listPlatformSubscriptions.mockReset(); manageLocalTrial.mockReset(); listTrialReminders.mockReset(); resendTrialReminder.mockReset(); });
+  beforeEach(() => { listExpiredTrials.mockReset(); listExpiringTrials.mockReset(); listPlatformSubscriptions.mockReset(); manageLocalTrial.mockReset(); listTrialReminders.mockReset(); resendTrialReminder.mockReset(); });
+
+  it("filtra vencidos por clínica, período e datas inclusivas", async () => {
+    const empty = { items: [], totalCount: 0, page: 1, pageSize: 20 };
+    listPlatformSubscriptions.mockResolvedValue(empty);
+    listExpiredTrials.mockResolvedValue({ ...empty, checkedAt: "2027-01-21T12:00:00Z" });
+    renderWithProviders(<PlatformSubscriptionsPanel userId="platform-1"/>);
+    expect(listExpiredTrials).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Testes vencidos" }));
+    await screen.findByText("Nenhum teste vencido neste período");
+    expect(listExpiredTrials).toHaveBeenCalledWith(30, undefined, undefined, undefined, 1, 20);
+    const period = screen.getByRole("combobox", { name: "Período de vencimento" });
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: " Aurora " } });
+    for (const days of [7, 90, 0]) {
+      fireEvent.change(period, { target: { value: String(days) } });
+      await waitFor(() => expect(listExpiredTrials).toHaveBeenLastCalledWith(days, undefined, undefined, "Aurora", 1, 20));
+    }
+    fireEvent.change(period, { target: { value: "custom" } });
+    fireEvent.change(screen.getByLabelText("Data inicial"), { target: { value: "2027-01-10" } });
+    fireEvent.change(screen.getByLabelText("Data final"), { target: { value: "2027-01-09" } });
+    expect(screen.getByRole("alert")).toHaveTextContent("data final");
+    expect(screen.getByRole("button", { name: "Aplicar filtros" })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Data final"), { target: { value: "2027-01-10" } });
+    fireEvent.click(screen.getByRole("button", { name: "Aplicar filtros" }));
+    await waitFor(() => expect(listExpiredTrials).toHaveBeenLastCalledWith(undefined, "2027-01-10", "2027-01-10", "Aurora", 1, 20));
+    fireEvent.click(screen.getByRole("button", { name: "Limpar filtros" }));
+    expect(period).toHaveValue("30");
+    expect(screen.getByRole("searchbox")).toHaveValue("");
+    expect(manageLocalTrial).not.toHaveBeenCalled();
+  });
+
+  it("reativa um vencido só após confirmação e atualiza a lista", async () => {
+    const checkedAt = "2027-01-21T12:00:00Z";
+    const empty = { items: [], totalCount: 0, page: 1, pageSize: 20, checkedAt };
+    const item = { ...registered, status: "canceled", trialManagement: { action: "reactivate", revision: "v1", checkedAt } };
+    listPlatformSubscriptions.mockResolvedValue(empty);
+    listExpiredTrials.mockResolvedValueOnce({ ...empty, items: [item], totalCount: 1 }).mockResolvedValue(empty);
+    manageLocalTrial.mockResolvedValue({ currentPeriodEnd: "2027-02-02T12:00:00Z" });
+    renderWithProviders(<PlatformSubscriptionsPanel userId="platform-1"/>);
+    fireEvent.click(screen.getByRole("button", { name: "Testes vencidos" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Reativar teste" }));
+    const dialog = within(screen.getByRole("dialog"));
+    fireEvent.change(dialog.getByRole("spinbutton"), { target: { value: "12" } });
+    fireEvent.click(dialog.getByRole("button", { name: "Reativar teste" }));
+    expect(manageLocalTrial).not.toHaveBeenCalled();
+    fireEvent.click(dialog.getByRole("button", { name: "Confirmar reativação" }));
+    await screen.findByText("Nenhum teste vencido neste período");
+    expect(await screen.findByText(/Teste reativado para Clínica fictícia/)).toBeVisible();
+    expect(manageLocalTrial).toHaveBeenCalledTimes(1);
+    expect(manageLocalTrial).toHaveBeenCalledWith(item.id, { action: "reactivate", days: 12, revision: "v1" });
+    expect(resendTrialReminder).not.toHaveBeenCalled();
+  });
 
   it("mostra prazos cumulativos, volta à primeira página e abre os detalhes do teste", async () => {
     listPlatformSubscriptions.mockResolvedValue({ items: [], totalCount: 0, page: 1, pageSize: 20 });

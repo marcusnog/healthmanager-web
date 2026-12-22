@@ -60,6 +60,7 @@ export type { EvidenceDocument } from './models/EvidenceDocument';
 export type { EvidenceHit } from './models/EvidenceHit';
 export type { EvidencePage } from './models/EvidencePage';
 export type { EvidenceRequest } from './models/EvidenceRequest';
+export type { ExpiredTrialsResponse } from './models/ExpiredTrialsResponse';
 export type { ExpiringTrialsResponse } from './models/ExpiringTrialsResponse';
 export type { ExpiringTrialsSummary } from './models/ExpiringTrialsSummary';
 export type { GrantApplicationBalanceRequest } from './models/GrantApplicationBalanceRequest';

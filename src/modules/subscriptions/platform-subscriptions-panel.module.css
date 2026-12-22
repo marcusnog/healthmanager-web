@@ -122,6 +122,23 @@
   .trialForm .clearButton { flex: 1 1 auto; }
   .trialTable tbody td:last-child { grid-column: 1 / -1; }
 }
+.expiredFilters { display: grid; gap: 12px; min-width: 0; }
+.expiredFields { display: flex; gap: 14px; align-items: end; flex-wrap: wrap; min-width: 0; }
+.expiredFields label { flex: 1 1 150px; }
+.expiredFields label:first-child { flex: 2 1 205px; }
+.expiredFields label:nth-child(2) { flex-basis: 176px; }
+.expiredFields input { min-width: 0; width: 100%; min-height: 42px; border: 1px solid #dce0e8; border-radius: 7px; padding: 9px 10px; background: #fff; color: var(--ink); font-size: 13px; font-weight: 500; }
+.expiredFields input:focus-visible { outline: 2px solid var(--brand-strong); outline-offset: 1px; }
+.expiredActions { display: flex; flex-wrap: wrap; gap: 6px; }
+.expiredActions button { min-height: 42px; }
+.expiredCount { color: var(--brand-strong); font-variant-numeric: tabular-nums; }
+@media (max-width: 640px) {
+  .views { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 5px; }
+  .views button { font-size: 12px; line-height: 1.4; }
+  .expiredFields { flex-direction: column; align-items: stretch; }
+  .expiredFields label, .expiredFields label:first-child, .expiredFields label:nth-child(2) { flex: none; }
+  .expiredActions button { flex: 1 1 auto; min-height: 44px; }
+}
 @media (max-width: 1150px) {
   .filterForm { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .searchField { grid-column: 1 / -1; }
