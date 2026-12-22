@@ -4,10 +4,10 @@ import type { PlatformSubscriptionItem } from "@/generated";
 import { renderWithProviders } from "@/test/render";
 import { PlatformSubscriptionsPanel } from "./platform-subscriptions-panel";
 
-const { listPlatformSubscriptions, manageLocalTrial, listTrialReminders, resendTrialReminder } = vi.hoisted(() => ({
-  listPlatformSubscriptions: vi.fn(), manageLocalTrial: vi.fn(), listTrialReminders: vi.fn(), resendTrialReminder: vi.fn(),
+const { listExpiringTrials, listPlatformSubscriptions, manageLocalTrial, listTrialReminders, resendTrialReminder } = vi.hoisted(() => ({
+  listExpiringTrials: vi.fn(), listPlatformSubscriptions: vi.fn(), manageLocalTrial: vi.fn(), listTrialReminders: vi.fn(), resendTrialReminder: vi.fn(),
 }));
-vi.mock("@/services/api", () => ({ PlatformSubscriptionsService: { listPlatformSubscriptions, manageLocalTrial, listTrialReminders, resendTrialReminder } }));
+vi.mock("@/services/api", () => ({ PlatformSubscriptionsService: { listExpiringTrials, listPlatformSubscriptions, manageLocalTrial, listTrialReminders, resendTrialReminder } }));
 
 const awaiting: PlatformSubscriptionItem = {
   id: "00000000-0000-4000-8000-000000000001", stage: "pending", recordedAt: "2026-12-20T15:30:00Z",
@@ -26,7 +26,41 @@ function metricValue(label: string) {
 }
 
 describe("painel de assinaturas da plataforma", () => {
-  beforeEach(() => { listPlatformSubscriptions.mockReset(); manageLocalTrial.mockReset(); listTrialReminders.mockReset(); resendTrialReminder.mockReset(); });
+  beforeEach(() => { listExpiringTrials.mockReset(); listPlatformSubscriptions.mockReset(); manageLocalTrial.mockReset(); listTrialReminders.mockReset(); resendTrialReminder.mockReset(); });
+
+  it("mostra prazos cumulativos, volta à primeira página e abre os detalhes do teste", async () => {
+    listPlatformSubscriptions.mockResolvedValue({ items: [], totalCount: 0, page: 1, pageSize: 20 });
+    const item = { ...registered, status: "trialing", trialManagement: { action: "extend", revision: "v1" } };
+    listExpiringTrials.mockImplementation(async (days: number, search: string, page: number) => ({
+      items: search === "ausente" ? [] : [item], page, pageSize: 20, totalCount: search ? 0 : days === 30 ? 21 : 1,
+      checkedAt: "2027-01-18T17:00:00Z",
+      summary: { within24Hours: 1, within3Days: 3, within7Days: 7, within15Days: 15, within30Days: 21 },
+    }));
+    renderWithProviders(<PlatformSubscriptionsPanel userId="platform-1"/>);
+    expect(listExpiringTrials).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Testes a vencer" }));
+    expect(await screen.findByText("19 horas")).toBeVisible();
+    expect(screen.getByText(/19\/01\/2027.*09:00/)).toBeVisible();
+    expect(screen.getByRole("button", { name: "Até 30 dias, 21 testes" })).toHaveAttribute("aria-pressed", "true");
+    expect(listExpiringTrials).toHaveBeenCalledWith(30, undefined, 1, 20);
+    fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
+    await screen.findByText("Página 2 de 2");
+    for (const days of [15, 7, 3, 1]) {
+      fireEvent.click(screen.getByRole("button", { name: days === 1 ? /Até 24 horas/ : new RegExp("Até " + days + " dias") }));
+      await screen.findByText("19 horas");
+      expect(listExpiringTrials).toHaveBeenLastCalledWith(days, undefined, 1, 20);
+    }
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: " ausente " } });
+    fireEvent.click(screen.getByRole("button", { name: "Buscar" }));
+    await screen.findByText("Nenhum teste a vencer neste prazo");
+    expect(listExpiringTrials).toHaveBeenLastCalledWith(1, "ausente", 1, 20);
+    fireEvent.click(screen.getByRole("button", { name: "Limpar filtros" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Ver detalhes" }));
+    expect(screen.getByRole("dialog")).toBeVisible();
+    expect(listTrialReminders).not.toHaveBeenCalled();
+    expect(manageLocalTrial).not.toHaveBeenCalled();
+    expect(resendTrialReminder).not.toHaveBeenCalled();
+  });
 
   it("consulta o histórico apenas sob demanda e confirma o reenvio uma única vez", async () => {
     const item = { ...registered, status: "trialing", trialManagement: { action: "extend", revision: "v1" } };
