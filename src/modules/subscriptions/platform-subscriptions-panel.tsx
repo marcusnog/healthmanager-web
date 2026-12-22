@@ -4,7 +4,7 @@ import { useLayoutEffect, useId, useRef, useState, type FormEvent } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { TrialReminderHistory } from "./trial-reminder-history";
 import { LocalTrialForm, type TrialNotice } from "./local-trial-form";
-import type { PlatformSubscriptionItem } from "@/generated";
+import type { ExpiringTrialsResponse, PlatformSubscriptionItem } from "@/generated";
 import { PlatformSubscriptionsService } from "@/services/api";
 import styles from "./platform-subscriptions-panel.module.css";
 
@@ -242,22 +242,104 @@ async function listSubscriptions(filter: FilterState, signal: AbortSignal) {
   finally { signal.removeEventListener("abort", cancel); }
 }
 
+const deadlines = [
+  [1, "Até 24 horas", "within24Hours"],
+  [3, "Até 3 dias", "within3Days"],
+  [7, "Até 7 dias", "within7Days"],
+  [15, "Até 15 dias", "within15Days"],
+  [30, "Até 30 dias", "within30Days"],
+] as const;
+
+type Deadline = typeof deadlines[number][0];
+
+function DeadlineFilters({ days, data, select }: {
+  days: Deadline;
+  data?: ExpiringTrialsResponse;
+  select: (days: Deadline) => void;
+}) {
+  return <section className={styles.metrics} aria-label="Testes por prazo de vencimento">
+    <div className={styles.deadlines} role="group" aria-label="Filtrar por prazo">
+      {deadlines.map(([value, label, key]) =>
+        <button key={value} type="button" aria-pressed={days === value} onClick={() => select(value)}
+          aria-label={data ? `${label}, ${data.summary[key]} ${data.summary[key] === 1 ? "teste" : "testes"}` : label}>
+          <span>{label}</span>
+          <strong>{data?.summary[key].toLocaleString("pt-BR") ?? "—"}</strong>
+        </button>)}
+    </div>
+    <p className={styles.metricsHint}>Cada prazo inclui os mais curtos. Os totais consideram todas as páginas da busca.
+      {data && <> Consulta em <DateValue value={data.checkedAt} withTime/> (São Paulo).</>}</p>
+  </section>;
+}
+
+function RemainingTime({ end, checkedAt }: { end?: string | null; checkedAt: string }) {
+  const hours = end ? (Date.parse(end) - Date.parse(checkedAt)) / 3600000 : NaN;
+  if (!Number.isFinite(hours) || hours <= 0) return <span className={styles.muted}>Indisponível</span>;
+  const label = hours < 1 ? "Menos de 1 hora" : hours === 1 ? "1 hora"
+    : hours <= 24 ? Math.ceil(hours) + " horas" : Math.ceil(hours / 24) + " dias";
+  return <Badge label={label} tone={hours <= 24 ? "danger" : hours <= 72 ? "warning" : "neutral"}/>;
+}
+
+function TrialRow({ item, checkedAt, onDetails }: {
+  item: PlatformSubscriptionItem;
+  checkedAt: string;
+  onDetails: (item: PlatformSubscriptionItem, opener: HTMLButtonElement) => void;
+}) {
+  const identity = useId();
+  return <tr role="row">
+    <td role="cell" className={styles.clinicCell}>
+      <strong id={identity}>{item.clinicName}</strong>
+      <button type="button" className={styles.detailsButton} aria-haspopup="dialog" aria-describedby={identity}
+        onClick={event => onDetails(item, event.currentTarget)}>Ver detalhes<Chevron next/></button>
+    </td>
+    <td role="cell">
+      <span className={styles.mobileLabel} aria-hidden="true">Plano</span>
+      {lookup(plans, item.plan, "Não informado")}
+      <span className={styles.muted}>{lookup(cycles, item.cycle, "Não informado")}</span>
+    </td>
+    <td role="cell">
+      <span className={styles.mobileLabel} aria-hidden="true">Vencimento</span>
+      <DateValue value={item.currentPeriodEnd} withTime/>
+    </td>
+    <td role="cell">
+      <span className={styles.mobileLabel} aria-hidden="true">Tempo restante</span>
+      <RemainingTime end={item.currentPeriodEnd} checkedAt={checkedAt}/>
+    </td>
+  </tr>;
+}
+
 export function PlatformSubscriptionsPanel({ userId }: { userId?: string }) {
+  const [days, setDays] = useState<Deadline | null>(null);
+  const expiring = days !== null;
   const [filter, setFilter] = useState<FilterState>({ stage: "all", page: 1, ...emptyFilters });
   const [searchDraft, setSearchDraft] = useState("");
   const client = useQueryClient();
   const [notice, setNotice] = useState<TrialNotice | null>(null);
   const [selection, setSelection] = useState<{ key: string; userId?: string; opener: HTMLButtonElement } | null>(null);
   const { stage, page, search, plan, status, cycle } = filter;
-  const query = useQuery({
+  const inventory = useQuery({
     queryKey: ["platform-subscriptions", userId, stage, page, search, plan, status, cycle],
     queryFn: ({ signal }) => listSubscriptions(filter, signal),
-    enabled: !!userId,
+    enabled: !!userId && !expiring,
     retry: false,
   });
+  const trials = useQuery({
+    queryKey: ["platform-subscriptions", userId, "expiring-trials", days, search, page],
+    queryFn: async ({ signal }) => {
+      const request = PlatformSubscriptionsService.listExpiringTrials(days ?? 30, search || undefined, page, PAGE_SIZE);
+      const cancel = () => request.cancel?.();
+      signal.addEventListener("abort", cancel, { once: true });
+      try { return await request; }
+      finally { signal.removeEventListener("abort", cancel); }
+    },
+    enabled: !!userId && expiring,
+    refetchInterval: selection ? false : 60_000,
+    refetchOnWindowFocus: !selection,
+    retry: false,
+  });
+  const query = expiring ? trials : inventory;
   const data = query.data;
   const total = data?.totalCount;
-  const summary = data?.summary;
+  const summary = inventory.data?.summary;
   const items = data?.items ?? [];
   const selectedItem = selection?.userId === userId && selection
     ? items.find(item => itemKey(item) === selection.key) : undefined;
@@ -278,7 +360,7 @@ export function PlatformSubscriptionsPanel({ userId }: { userId?: string }) {
   const canNext = pageCount !== undefined && page < pageCount && !query.isFetching;
   const first = items.length && data ? (data.page - 1) * data.pageSize + 1 : 0;
   const end = first ? first + items.length - 1 : 0;
-  const hasFilters = !!(searchDraft || search || plan || status || cycle);
+  const hasFilters = !!(searchDraft || search || plan || status || cycle || (expiring && days !== 30));
   const searchDisabled = stage === "pending";
   const searchChanged = searchDraft.trim() !== search;
 
@@ -295,17 +377,32 @@ export function PlatformSubscriptionsPanel({ userId }: { userId?: string }) {
     setFilter(current => ({ ...current, stage: value, search: value === "pending" ? "" : current.search, page: 1 }));
   }
 
+  function switchView(showTrials: boolean) {
+    if (expiring === showTrials) return;
+    setDays(showTrials ? 30 : null);
+    setSearchDraft("");
+    setFilter({ stage: "all", page: 1, ...emptyFilters });
+  }
+
   function clearFilters() {
+    if (expiring) setDays(30);
     setSearchDraft("");
     setFilter(current => ({ ...current, ...emptyFilters, page: 1 }));
   }
 
   return <section className={styles.shell} aria-label="Acompanhamento de assinaturas">
+    <div className={styles.views} role="group" aria-label="Visão de assinaturas">
+      <button type="button" aria-pressed={!expiring} onClick={() => switchView(false)}>Visão geral</button>
+      <button type="button" aria-pressed={expiring} onClick={() => switchView(true)}>Testes a vencer</button>
+    </div>
     {notice && <div className={styles.trialNotice} role={notice.error ? "alert" : "status"}>
       <span>{notice.message}</span>
       <button type="button" className="btn btn-ghost btn-sm" onClick={() => setNotice(null)}>Dispensar</button>
     </div>}
-    <section className={styles.metrics} aria-label="Indicadores filtrados" aria-busy={query.isFetching}>
+    {expiring ? <DeadlineFilters days={days} data={trials.data} select={value => {
+      setDays(value);
+      setFilter(current => ({ ...current, page: 1 }));
+    }}/> : <section className={styles.metrics} aria-label="Indicadores filtrados" aria-busy={query.isFetching}>
       <dl className={styles.metricGrid} aria-live="polite">
         <Metric label="Total filtrado" value={total}/>
         <Metric label="Ativas" value={summary?.activeCount} tone="success"/>
@@ -315,22 +412,25 @@ export function PlatformSubscriptionsPanel({ userId }: { userId?: string }) {
       <p className={styles.metricsHint}>{data && !summary
         ? "Indicadores detalhados indisponíveis nesta versão do serviço. O total corresponde ao filtro atual."
         : "Os indicadores consideram todos os registros do filtro atual, em todas as páginas. Uma assinatura pode entrar em mais de um indicador."}</p>
-    </section>
+    </section>}
     <div className={styles.controls}>
       <div className={styles.controlActions}>
-        <fieldset className={styles.filters}>
+        {expiring ? <div className={styles.trialHeading}>
+          <h2>Próximos vencimentos</h2>
+          <p>Testes de clínicas ativas, do vencimento mais próximo ao mais distante.</p>
+        </div> : <fieldset className={styles.filters}>
           <legend className={styles.srOnly}>Filtrar por etapa do cadastro</legend>
           {filters.map(filterOption => <button type="button" key={filterOption.value}
             aria-pressed={stage === filterOption.value} className={stage === filterOption.value ? styles.filterActive : ""}
             onClick={() => selectStage(filterOption.value)}>
             {filterOption.label}
           </button>)}
-        </fieldset>
+        </fieldset>}
         <button className={`btn btn-brand-outline ${styles.refreshButton}`} type="button" disabled={!userId || query.isFetching} onClick={() => { void query.refetch({ cancelRefetch: false }); }}>
           <RefreshIcon/>{query.isFetching ? "Atualizando…" : "Atualizar"}
         </button>
       </div>
-      <form className={styles.filterForm} onSubmit={submitSearch} role="search" aria-label="Buscar e filtrar assinaturas">
+      <form className={expiring ? styles.trialForm : styles.filterForm} onSubmit={submitSearch} role="search" aria-label="Buscar e filtrar assinaturas">
         <div className={styles.searchField}>
           <label htmlFor="platform-subscription-search">Nome da clínica</label>
           <div className={styles.searchInputGroup}>
@@ -340,7 +440,7 @@ export function PlatformSubscriptionsPanel({ userId }: { userId?: string }) {
             <button type="submit" disabled={searchDisabled} className={`btn btn-primary ${styles.searchButton}`}><SearchIcon/>Buscar</button>
           </div>
         </div>
-        <label className={styles.selectField}>Plano
+        {!expiring && <><label className={styles.selectField}>Plano
           <select value={plan} onChange={event => setFilter(current => ({ ...current, plan: event.target.value as PlanFilter, page: 1 }))}>
             <option value="">Todos os planos</option>
             {Object.entries(plans).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
@@ -358,13 +458,13 @@ export function PlatformSubscriptionsPanel({ userId }: { userId?: string }) {
             {Object.entries(subscriptionStatuses).map(([value, detail]) => <option key={value} value={value}>{detail.label}</option>)}
             <option value="unknown">Desconhecido</option>
           </select>
-        </label>
+        </label></>}
         <button className={`btn btn-ghost ${styles.clearButton}`} type="button" disabled={!hasFilters} onClick={clearFilters}>Limpar filtros</button>
       </form>
       <p id="platform-subscription-search-hint" className={styles.filterHint} aria-live="polite">
         {searchDisabled ? "A busca por nome está indisponível porque o cadastro da clínica ainda não foi concluído." : "A busca considera somente o nome da clínica."}
         {!searchDisabled && searchChanged && <> {search ? `Busca aplicada: ${search}.` : "Nenhuma busca aplicada."} Envie para atualizar os resultados.</>}
-        {" Limpar filtros preserva a etapa selecionada."}
+        {expiring ? " Limpar filtros volta ao prazo de 30 dias." : " Limpar filtros preserva a etapa selecionada."}
       </p>
     </div>
 
@@ -376,10 +476,23 @@ export function PlatformSubscriptionsPanel({ userId }: { userId?: string }) {
     <div className={styles.results} aria-busy={query.isFetching}>
       {userId && query.isPending && <p className={styles.empty} role="status">Carregando assinaturas…</p>}
       {data && !items.length && <div className={styles.empty}>
-        <strong>Nenhuma assinatura encontrada</strong>
+        <strong>{expiring ? "Nenhum teste a vencer neste prazo" : "Nenhuma assinatura encontrada"}</strong>
         <p>{page > 1 ? "Não há registros nesta página. Volte à página anterior." : "Ainda não há registros para o filtro selecionado."}</p>
       </div>}
-      {items.length > 0 && <table className={styles.table} role="table">
+      {items.length > 0 && expiring && trials.data && <table className={`${styles.table} ${styles.trialTable}`} role="table">
+        <caption className={styles.srOnly}>Testes a vencer no horário de São Paulo</caption>
+        <thead role="rowgroup">
+          <tr role="row">
+            <th scope="col" role="columnheader">Clínica</th>
+            <th scope="col" role="columnheader">Plano</th>
+            <th scope="col" role="columnheader" aria-sort="ascending">Vencimento (São Paulo)</th>
+            <th scope="col" role="columnheader">Tempo restante</th>
+          </tr>
+        </thead>
+        <tbody role="rowgroup">{trials.data.items.map(item =>
+          <TrialRow key={item.id} item={item} checkedAt={trials.data.checkedAt} onDetails={showDetails}/>)}</tbody>
+      </table>}
+      {items.length > 0 && !expiring && <table className={styles.table} role="table">
         <caption className={styles.srOnly}>Lista de assinaturas</caption>
         <thead role="rowgroup">
           <tr role="row">

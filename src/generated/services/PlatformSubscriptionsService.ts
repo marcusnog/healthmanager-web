@@ -2,6 +2,7 @@
 /* istanbul ignore file */
 /* tslint:disable */
 /* eslint-disable */
+import type { ExpiringTrialsResponse } from '../models/ExpiringTrialsResponse';
 import type { LocalTrialResult } from '../models/LocalTrialResult';
 import type { ManageLocalTrialRequest } from '../models/ManageLocalTrialRequest';
 import type { PlatformSubscriptionsResponse } from '../models/PlatformSubscriptionsResponse';
@@ -94,6 +95,37 @@ export class PlatformSubscriptionsService {
                 403: `PlatformAdmin only`,
                 404: `Local subscription unavailable`,
                 409: `Trial changed or action no longer applicable`,
+            },
+        });
+    }
+    /**
+     * Testes locais de clínicas ativas por prazo de vencimento (PlatformAdmin)
+     * @param days
+     * @param search
+     * @param page
+     * @param pageSize
+     * @returns ExpiringTrialsResponse Testes por vencimento e totais cumulativos por clínica filtrada
+     * @throws ApiError
+     */
+    public static listExpiringTrials(
+        days: 1 | 3 | 7 | 15 | 30 = 30,
+        search?: string,
+        page: number = 1,
+        pageSize: number = 20,
+    ): CancelablePromise<ExpiringTrialsResponse> {
+        return __request(OpenAPI, {
+            method: 'GET',
+            url: '/platform/subscriptions/expiring-trials',
+            query: {
+                'days': days,
+                'search': search,
+                'page': page,
+                'pageSize': pageSize,
+            },
+            errors: {
+                400: `Parâmetros inválidos`,
+                401: `Não autenticado`,
+                403: `Acesso restrito à plataforma`,
             },
         });
     }
