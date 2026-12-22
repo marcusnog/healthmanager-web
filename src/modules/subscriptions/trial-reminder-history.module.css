@@ -19,7 +19,8 @@
 .badge[data-state="failed"], .history [role="alert"] { background: #fff0ee; color: #99291f; }
 .badge[data-state="queued"], .badge[data-state="sending"] { background: #e9f2ff; color: #184e92; }
 .badge[data-state="retrying"], .badge[data-state="unknown"] { background: #fff5db; color: #79500a; }
-.confirm, .feedback, .history p[role="alert"] { border-radius: 8px; padding: 12px; margin-top: 12px; }
+.confirm, .feedback, .unavailable, .history p[role="alert"] { border-radius: 8px; padding: 12px; margin-top: 12px; }
+.unavailable { background: #fff5db; color: #79500a; }
 .confirm { background: #f2f6fc; }
 .actions { justify-content: flex-end; }
 .list li > button, .actions { margin-top: 10px; }

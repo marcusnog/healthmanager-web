@@ -33,7 +33,7 @@ describe("painel de assinaturas da plataforma", () => {
     listPlatformSubscriptions.mockResolvedValue({ items: [item], totalCount: 1, page: 1, pageSize: 20 });
     const sent = { id: "entry", revision: "r1", daysBefore: 3, trialEndsAt: "2027-01-19T12:00:00Z",
       attempts: 1, sentAt: "2027-01-16T12:00:00Z", status: "sent", maskedEmail: "a***@c***", canResend: true };
-    const result = { items: [sent], totalCount: 1, page: 1, pageSize: 10 };
+    const result = { items: [sent], totalCount: 1, page: 1, pageSize: 10, resendAvailable: true };
     listTrialReminders.mockResolvedValueOnce(result).mockResolvedValue({ ...result, totalCount: 2, items: [
       { ...sent, manual: true, status: "queued", id: "new", attempts: 0, sentAt: null, recordedAt: sent.sentAt, canResend: false },
       { ...sent, canResend: false },
@@ -60,21 +60,76 @@ describe("painel de assinaturas da plataforma", () => {
     expect(screen.queryByRole("button", { name: "Reenviar aviso" })).not.toBeInTheDocument();
   });
 
+  it.each([[true, false], [false, false], [false, undefined]] as const)("mantém o histórico acessível (vazio: %s, disponibilidade: %s)", async (empty, resendAvailable) => {
+    const item = { ...registered, status: "trialing", trialManagement: { action: "extend", revision: "v1" } };
+    listPlatformSubscriptions.mockResolvedValue({ items: [item], totalCount: 1, page: 1, pageSize: 20 });
+    const entry = { id: "entry", revision: "r1", daysBefore: 3, trialEndsAt: "2027-01-19T12:00:00Z",
+      attempts: 1, sentAt: "2027-01-16T12:00:00Z", status: "sent", maskedEmail: "a***@c***",
+      canResend: true, resendAfter: "2027-01-16T12:15:00Z" };
+    listTrialReminders.mockResolvedValue({ items: empty ? [] : [entry], totalCount: empty ? 0 : 1,
+      page: 1, pageSize: 10, ...(resendAvailable === undefined ? {} : { resendAvailable }) });
+    renderWithProviders(<PlatformSubscriptionsPanel userId="platform-1"/>);
+    fireEvent.click(await screen.findByRole("button", { name: "Ver detalhes" }));
+    fireEvent.click(screen.getByRole("button", { name: "Histórico de avisos" }));
+    expect(await screen.findByText(/reenvio de avisos está temporariamente indisponível/)).toBeVisible();
+    expect(screen.getByText(empty ? "Nenhum aviso registrado" : "Enviado")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Reenviar aviso" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Confirmar reenvio" })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Reenvio disponível a partir de/)).not.toBeInTheDocument();
+  });
+
+  it("descarta confirmações quando muda a disponibilidade ou a revisão e permite nova confirmação", async () => {
+    const item = { ...registered, status: "trialing", trialManagement: { action: "extend", revision: "v1" } };
+    listPlatformSubscriptions.mockResolvedValue({ items: [item], totalCount: 1, page: 1, pageSize: 20 });
+    const entry = { id: "entry", revision: "r1", daysBefore: 3, trialEndsAt: "2027-01-19T12:00:00Z",
+      attempts: 1, sentAt: "2027-01-16T12:00:00Z", status: "sent", maskedEmail: "a***@c***", canResend: true,
+      resendAfter: "2027-01-16T12:15:00Z" };
+    const result = { items: [entry], totalCount: 1, page: 1, pageSize: 10, resendAvailable: true };
+    listTrialReminders.mockResolvedValue(result);
+    const { queryClient } = renderWithProviders(<PlatformSubscriptionsPanel userId="platform-1"/>);
+    fireEvent.click(await screen.findByRole("button", { name: "Ver detalhes" }));
+    fireEvent.click(screen.getByRole("button", { name: "Histórico de avisos" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Reenviar aviso" }));
+    expect(screen.getByRole("button", { name: "Confirmar reenvio" })).toBeVisible();
+    const key = ["trial-reminders", item.id, 1];
+    act(() => queryClient.setQueryData(key, { ...result, resendAvailable: false }));
+    expect(await screen.findByText(/reenvio de avisos está temporariamente indisponível/)).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Confirmar reenvio" })).not.toBeInTheDocument();
+    act(() => queryClient.setQueryData(key, result));
+    fireEvent.click(await screen.findByRole("button", { name: "Reenviar aviso" }));
+    act(() => queryClient.setQueryData(key, { ...result, items: [{ ...entry, revision: "r2" }] }));
+    expect(await screen.findByRole("button", { name: "Reenviar aviso" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Confirmar reenvio" })).not.toBeInTheDocument();
+    act(() => queryClient.setQueryData(key, result));
+    expect(await screen.findByRole("button", { name: "Reenviar aviso" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Confirmar reenvio" })).not.toBeInTheDocument();
+    expect(resendTrialReminder).not.toHaveBeenCalled();
+  });
+
   it("informa conflitos e recarrega o aviso sem repetir a solicitação", async () => {
     const item = { ...registered, status: "trialing", trialManagement: { action: "extend", revision: "v1" } };
     listPlatformSubscriptions.mockResolvedValue({ items: [item], totalCount: 1, page: 1, pageSize: 20 });
-    listTrialReminders.mockResolvedValueOnce({ items: [{ id: "entry", revision: "old", daysBefore: 1,
+    const entry = { id: "entry", revision: "old", daysBefore: 1,
       recordedAt: item.recordedAt, trialEndsAt: item.currentPeriodEnd, status: "failed", attempts: 5,
-      maskedEmail: "a***@c***", canResend: true }], totalCount: 1, page: 1, pageSize: 10 })
-      .mockResolvedValue({ items: [], totalCount: 0, page: 1, pageSize: 10 });
-    resendTrialReminder.mockRejectedValue({ status: 409 });
+      maskedEmail: "a***@c***", canResend: true };
+    const result = { items: [entry], totalCount: 1, page: 1, pageSize: 10, resendAvailable: true };
+    listTrialReminders.mockResolvedValueOnce(result)
+      .mockResolvedValueOnce({ ...result, resendAvailable: false })
+      .mockResolvedValue(result);
+    resendTrialReminder.mockRejectedValue({ status: 409, body: { error: "SMTP diagnostic interna" } });
     renderWithProviders(<PlatformSubscriptionsPanel userId="platform-1"/>);
     fireEvent.click(await screen.findByRole("button", { name: "Ver detalhes" }));
     fireEvent.click(screen.getByRole("button", { name: "Histórico de avisos" }));
     fireEvent.click(await screen.findByRole("button", { name: "Reenviar aviso" }));
     fireEvent.click(screen.getByRole("button", { name: "Confirmar reenvio" }));
     expect(await screen.findByText(/não está mais disponível para reenvio/)).toBeVisible();
-    expect(await screen.findByText("Nenhum aviso registrado")).toBeVisible();
+    expect(await screen.findByText(/reenvio de avisos está temporariamente indisponível/)).toBeVisible();
+    expect(screen.getByText("Falha")).toBeVisible();
+    expect(screen.queryByText(/SMTP diagnostic interna/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Reenviar aviso" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Atualizar histórico" }));
+    expect(await screen.findByRole("button", { name: "Reenviar aviso" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Confirmar reenvio" })).not.toBeInTheDocument();
     expect(resendTrialReminder).toHaveBeenCalledTimes(1);
   });
 
