@@ -5,10 +5,70 @@
 import type { LocalTrialResult } from '../models/LocalTrialResult';
 import type { ManageLocalTrialRequest } from '../models/ManageLocalTrialRequest';
 import type { PlatformSubscriptionsResponse } from '../models/PlatformSubscriptionsResponse';
+import type { ResendTrialReminderRequest } from '../models/ResendTrialReminderRequest';
+import type { TrialReminderHistory } from '../models/TrialReminderHistory';
+import type { TrialReminderQueued } from '../models/TrialReminderQueued';
 import type { CancelablePromise } from '../core/CancelablePromise';
 import { OpenAPI } from '../core/OpenAPI';
 import { request as __request } from '../core/request';
 export class PlatformSubscriptionsService {
+    /**
+     * @param id
+     * @param page
+     * @returns TrialReminderHistory Trial reminders, newest first
+     * @throws ApiError
+     */
+    public static listTrialReminders(
+        id: string,
+        page: number = 1,
+    ): CancelablePromise<TrialReminderHistory> {
+        return __request(OpenAPI, {
+            method: 'GET',
+            url: '/platform/subscriptions/{id}/reminders',
+            path: {
+                'id': id,
+            },
+            query: {
+                'page': page,
+            },
+            errors: {
+                400: `Invalid parameters`,
+                401: `Authentication required`,
+                403: `PlatformAdmin only`,
+                404: `Local trial or reminder unavailable`,
+            },
+        });
+    }
+    /**
+     * @param id
+     * @param deliveryId
+     * @param requestBody
+     * @returns TrialReminderQueued Manual resend queued for the Worker
+     * @throws ApiError
+     */
+    public static resendTrialReminder(
+        id: string,
+        deliveryId: string,
+        requestBody: ResendTrialReminderRequest,
+    ): CancelablePromise<TrialReminderQueued> {
+        return __request(OpenAPI, {
+            method: 'POST',
+            url: '/platform/subscriptions/{id}/reminders/{deliveryId}/resend',
+            path: {
+                'id': id,
+                'deliveryId': deliveryId,
+            },
+            body: requestBody,
+            mediaType: 'application/json',
+            errors: {
+                400: `Invalid parameters`,
+                401: `Authentication required`,
+                403: `PlatformAdmin only`,
+                404: `Local trial or reminder unavailable`,
+                409: `Reminder changed or is not eligible`,
+            },
+        });
+    }
     /**
      * PlatformAdmin only. Extend a current local trial or reopen an expired one without billing.
      * @param id

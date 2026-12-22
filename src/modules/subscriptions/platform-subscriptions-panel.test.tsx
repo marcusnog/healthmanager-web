@@ -4,8 +4,10 @@ import type { PlatformSubscriptionItem } from "@/generated";
 import { renderWithProviders } from "@/test/render";
 import { PlatformSubscriptionsPanel } from "./platform-subscriptions-panel";
 
-const { listPlatformSubscriptions, manageLocalTrial } = vi.hoisted(() => ({ listPlatformSubscriptions: vi.fn(), manageLocalTrial: vi.fn() }));
-vi.mock("@/services/api", () => ({ PlatformSubscriptionsService: { listPlatformSubscriptions, manageLocalTrial } }));
+const { listPlatformSubscriptions, manageLocalTrial, listTrialReminders, resendTrialReminder } = vi.hoisted(() => ({
+  listPlatformSubscriptions: vi.fn(), manageLocalTrial: vi.fn(), listTrialReminders: vi.fn(), resendTrialReminder: vi.fn(),
+}));
+vi.mock("@/services/api", () => ({ PlatformSubscriptionsService: { listPlatformSubscriptions, manageLocalTrial, listTrialReminders, resendTrialReminder } }));
 
 const awaiting: PlatformSubscriptionItem = {
   id: "00000000-0000-4000-8000-000000000001", stage: "pending", recordedAt: "2026-12-20T15:30:00Z",
@@ -24,7 +26,57 @@ function metricValue(label: string) {
 }
 
 describe("painel de assinaturas da plataforma", () => {
-  beforeEach(() => { listPlatformSubscriptions.mockReset(); manageLocalTrial.mockReset(); });
+  beforeEach(() => { listPlatformSubscriptions.mockReset(); manageLocalTrial.mockReset(); listTrialReminders.mockReset(); resendTrialReminder.mockReset(); });
+
+  it("consulta o histórico apenas sob demanda e confirma o reenvio uma única vez", async () => {
+    const item = { ...registered, status: "trialing", trialManagement: { action: "extend", revision: "v1" } };
+    listPlatformSubscriptions.mockResolvedValue({ items: [item], totalCount: 1, page: 1, pageSize: 20 });
+    const sent = { id: "entry", revision: "r1", daysBefore: 3, trialEndsAt: "2027-01-19T12:00:00Z",
+      attempts: 1, sentAt: "2027-01-16T12:00:00Z", status: "sent", maskedEmail: "a***@c***", canResend: true };
+    const result = { items: [sent], totalCount: 1, page: 1, pageSize: 10 };
+    listTrialReminders.mockResolvedValueOnce(result).mockResolvedValue({ ...result, totalCount: 2, items: [
+      { ...sent, manual: true, status: "queued", id: "new", attempts: 0, sentAt: null, recordedAt: sent.sentAt, canResend: false },
+      { ...sent, canResend: false },
+    ] });
+    resendTrialReminder.mockResolvedValue({ id: "new" });
+    renderWithProviders(<PlatformSubscriptionsPanel userId="platform-1"/>);
+    fireEvent.click(await screen.findByRole("button", { name: "Ver detalhes" }));
+    expect(listTrialReminders).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Histórico de avisos" }));
+    expect(await screen.findByText("Enviado")).toBeVisible();
+    expect(listTrialReminders).toHaveBeenCalledWith(item.id, 1);
+    expect(screen.getByText(/Automático · a\*\*\*@c/)).toBeVisible();
+    expect(screen.getByText(/Enviado em 16\/01\/2027.*09:00/)).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Reenviar aviso" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(resendTrialReminder).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Reenviar aviso" }));
+    const submit = screen.getByRole("button", { name: "Confirmar reenvio" });
+    fireEvent.click(submit);
+    fireEvent.click(submit);
+    expect(await screen.findByText("Na fila")).toBeVisible();
+    expect(resendTrialReminder).toHaveBeenCalledTimes(1);
+    expect(resendTrialReminder).toHaveBeenCalledWith(item.id, "entry", { revision: "r1" });
+    expect(screen.queryByRole("button", { name: "Reenviar aviso" })).not.toBeInTheDocument();
+  });
+
+  it("informa conflitos e recarrega o aviso sem repetir a solicitação", async () => {
+    const item = { ...registered, status: "trialing", trialManagement: { action: "extend", revision: "v1" } };
+    listPlatformSubscriptions.mockResolvedValue({ items: [item], totalCount: 1, page: 1, pageSize: 20 });
+    listTrialReminders.mockResolvedValueOnce({ items: [{ id: "entry", revision: "old", daysBefore: 1,
+      recordedAt: item.recordedAt, trialEndsAt: item.currentPeriodEnd, status: "failed", attempts: 5,
+      maskedEmail: "a***@c***", canResend: true }], totalCount: 1, page: 1, pageSize: 10 })
+      .mockResolvedValue({ items: [], totalCount: 0, page: 1, pageSize: 10 });
+    resendTrialReminder.mockRejectedValue({ status: 409 });
+    renderWithProviders(<PlatformSubscriptionsPanel userId="platform-1"/>);
+    fireEvent.click(await screen.findByRole("button", { name: "Ver detalhes" }));
+    fireEvent.click(screen.getByRole("button", { name: "Histórico de avisos" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Reenviar aviso" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar reenvio" }));
+    expect(await screen.findByText(/não está mais disponível para reenvio/)).toBeVisible();
+    expect(await screen.findByText("Nenhum aviso registrado")).toBeVisible();
+    expect(resendTrialReminder).toHaveBeenCalledTimes(1);
+  });
 
   it.each(["extend", "reactivate"])("confirma a alteração %s uma vez e recarrega a lista", async action => {
     const reopening = action === "reactivate";

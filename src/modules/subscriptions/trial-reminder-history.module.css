@@ -1,0 +1,32 @@
+.history { color: #233653; font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
+.history h3 { margin: 0; font-size: 16px; font-weight: 700; }
+.history p { margin: 4px 0; color: #53647b; }
+.line, .actions { display: flex; align-items: center; justify-content: space-between; gap: 6px 10px; flex-wrap: wrap; }
+.history button {
+  color: #174d86; font-size: 13px; font-weight: 650; border: 1px solid #cad8e9;
+  border-radius: 8px; padding: 7px 12px; min-height: 36px; background: #fff; cursor: pointer;
+}
+.history button:hover:not(:disabled) { background: #edf5fe; }
+.history button:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.history button:disabled { cursor: default; opacity: .55; }
+.list { padding: 0; margin: 14px 0; list-style: none; display: grid; gap: 10px; }
+.list li, .empty { padding: 14px 16px; border-radius: 12px; border: 1px solid #dce4ef; }
+.list strong, .empty strong { font-size: 14px; }
+.empty { margin-top: 16px; padding-block: 24px; text-align: center; background: #f7f9fc; }
+.recipient { font-size: 13px; margin: 6px 0 9px; font-weight: 550; }
+.badge { background: #edf1f6; color: #49596e; border-radius: 20px; font-weight: 650; padding: 4px 10px; font-size: 12px; }
+.badge[data-state="sent"], .feedback { background: #e9f8f2; color: #136345; }
+.badge[data-state="failed"], .history [role="alert"] { background: #fff0ee; color: #99291f; }
+.badge[data-state="queued"], .badge[data-state="sending"] { background: #e9f2ff; color: #184e92; }
+.badge[data-state="retrying"], .badge[data-state="unknown"] { background: #fff5db; color: #79500a; }
+.confirm, .feedback, .history p[role="alert"] { border-radius: 8px; padding: 12px; margin-top: 12px; }
+.confirm { background: #f2f6fc; }
+.actions { justify-content: flex-end; }
+.list li > button, .actions { margin-top: 10px; }
+.history button.primary { color: white; background: #164f8f; border-color: #164f8f; }
+.history button.primary:hover:not(:disabled) { background: #103e71; }
+@media (max-width: 520px) {
+  .history button { min-height: 42px; }
+  .list li { padding: 12px; }
+  .actions button, .list li > button { width: 100%; }
+}
