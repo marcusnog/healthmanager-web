@@ -2,6 +2,7 @@
 
 import { useLayoutEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { ExpiredTrialFilters, defaultExpiredFilter } from "./expired-trial-filters";
 import { TrialReminderHistory } from "./trial-reminder-history";
 import { LocalTrialForm, type TrialNotice } from "./local-trial-form";
 import type { ExpiringTrialsResponse, PlatformSubscriptionItem } from "@/generated";
@@ -279,7 +280,8 @@ function RemainingTime({ end, checkedAt }: { end?: string | null; checkedAt: str
   return <Badge label={label} tone={hours <= 24 ? "danger" : hours <= 72 ? "warning" : "neutral"}/>;
 }
 
-function TrialRow({ item, checkedAt, onDetails }: {
+function TrialRow({ item, checkedAt, onDetails, expired }: {
+  expired: boolean;
   item: PlatformSubscriptionItem;
   checkedAt: string;
   onDetails: (item: PlatformSubscriptionItem, opener: HTMLButtonElement) => void;
@@ -288,8 +290,9 @@ function TrialRow({ item, checkedAt, onDetails }: {
   return <tr role="row">
     <td role="cell" className={styles.clinicCell}>
       <strong id={identity}>{item.clinicName}</strong>
-      <button type="button" className={styles.detailsButton} aria-haspopup="dialog" aria-describedby={identity}
-        onClick={event => onDetails(item, event.currentTarget)}>Ver detalhes<Chevron next/></button>
+      {expired ? <span className={styles.muted}>Teste vencido</span> :
+        <button type="button" className={styles.detailsButton} aria-haspopup="dialog" aria-describedby={identity}
+          onClick={event => onDetails(item, event.currentTarget)}>Ver detalhes<Chevron next/></button>}
     </td>
     <td role="cell">
       <span className={styles.mobileLabel} aria-hidden="true">Plano</span>
@@ -301,15 +304,23 @@ function TrialRow({ item, checkedAt, onDetails }: {
       <DateValue value={item.currentPeriodEnd} withTime/>
     </td>
     <td role="cell">
-      <span className={styles.mobileLabel} aria-hidden="true">Tempo restante</span>
-      <RemainingTime end={item.currentPeriodEnd} checkedAt={checkedAt}/>
+      {expired ? <button type="button" className="btn btn-brand-outline btn-sm" aria-haspopup="dialog" aria-describedby={identity}
+        onClick={event => onDetails(item, event.currentTarget)}>
+        {item.trialManagement?.action === "reactivate" ? "Reativar teste" : "Ver detalhes"}
+      </button> : <>
+        <span className={styles.mobileLabel} aria-hidden="true">Tempo restante</span>
+        <RemainingTime end={item.currentPeriodEnd} checkedAt={checkedAt}/>
+      </>}
     </td>
   </tr>;
 }
 
 export function PlatformSubscriptionsPanel({ userId }: { userId?: string }) {
-  const [days, setDays] = useState<Deadline | null>(null);
-  const expiring = days !== null;
+  const [view, setView] = useState<"inventory" | "expiring" | "expired">("inventory");
+  const [days, setDays] = useState<Deadline>(30);
+  const [expiredFilter, setExpiredFilter] = useState(defaultExpiredFilter);
+  const expiring = view === "expiring";
+  const expired = view === "expired";
   const [filter, setFilter] = useState<FilterState>({ stage: "all", page: 1, ...emptyFilters });
   const [searchDraft, setSearchDraft] = useState("");
   const client = useQueryClient();
@@ -319,13 +330,13 @@ export function PlatformSubscriptionsPanel({ userId }: { userId?: string }) {
   const inventory = useQuery({
     queryKey: ["platform-subscriptions", userId, stage, page, search, plan, status, cycle],
     queryFn: ({ signal }) => listSubscriptions(filter, signal),
-    enabled: !!userId && !expiring,
+    enabled: !!userId && view === "inventory",
     retry: false,
   });
   const trials = useQuery({
     queryKey: ["platform-subscriptions", userId, "expiring-trials", days, search, page],
     queryFn: async ({ signal }) => {
-      const request = PlatformSubscriptionsService.listExpiringTrials(days ?? 30, search || undefined, page, PAGE_SIZE);
+      const request = PlatformSubscriptionsService.listExpiringTrials(days, search || undefined, page, PAGE_SIZE);
       const cancel = () => request.cancel?.();
       signal.addEventListener("abort", cancel, { once: true });
       try { return await request; }
@@ -336,7 +347,25 @@ export function PlatformSubscriptionsPanel({ userId }: { userId?: string }) {
     refetchOnWindowFocus: !selection,
     retry: false,
   });
-  const query = expiring ? trials : inventory;
+  const pastTrials = useQuery({
+    queryKey: ["platform-subscriptions", userId, "expired-trials", expiredFilter, page],
+    queryFn: async ({ signal }) => {
+      const { period, from, to, search } = expiredFilter;
+      const request = PlatformSubscriptionsService.listExpiredTrials(
+        period === "custom" ? undefined : period, from || undefined, to || undefined, search || undefined, page, PAGE_SIZE,
+      );
+      const cancel = () => request.cancel?.();
+      signal.addEventListener("abort", cancel, { once: true });
+      try { return await request; }
+      finally { signal.removeEventListener("abort", cancel); }
+    },
+    enabled: !!userId && expired,
+    refetchInterval: selection ? false : 60_000,
+    refetchOnWindowFocus: !selection,
+    retry: false,
+  });
+  const trialData = expired ? pastTrials.data : expiring ? trials.data : undefined;
+  const query = expired ? pastTrials : expiring ? trials : inventory;
   const data = query.data;
   const total = data?.totalCount;
   const summary = inventory.data?.summary;
@@ -353,6 +382,8 @@ export function PlatformSubscriptionsPanel({ userId }: { userId?: string }) {
   function finishTrialChange(result: TrialNotice) {
     setSelection(null);
     setNotice(result);
+    if (expired && !result.error && page > 1 && items.length === 1)
+      setFilter(current => ({ ...current, page: current.page - 1 }));
     void client.invalidateQueries({ queryKey: ["platform-subscriptions", userId] });
   }
   const pageCount = data ? Math.max(1, Math.ceil(data.totalCount / data.pageSize)) : undefined;
@@ -377,9 +408,11 @@ export function PlatformSubscriptionsPanel({ userId }: { userId?: string }) {
     setFilter(current => ({ ...current, stage: value, search: value === "pending" ? "" : current.search, page: 1 }));
   }
 
-  function switchView(showTrials: boolean) {
-    if (expiring === showTrials) return;
-    setDays(showTrials ? 30 : null);
+  function switchView(next: typeof view) {
+    if (view === next) return;
+    setView(next);
+    setDays(30);
+    setExpiredFilter(defaultExpiredFilter);
     setSearchDraft("");
     setFilter({ stage: "all", page: 1, ...emptyFilters });
   }
@@ -392,14 +425,15 @@ export function PlatformSubscriptionsPanel({ userId }: { userId?: string }) {
 
   return <section className={styles.shell} aria-label="Acompanhamento de assinaturas">
     <div className={styles.views} role="group" aria-label="Visão de assinaturas">
-      <button type="button" aria-pressed={!expiring} onClick={() => switchView(false)}>Visão geral</button>
-      <button type="button" aria-pressed={expiring} onClick={() => switchView(true)}>Testes a vencer</button>
+      <button type="button" aria-pressed={view === "inventory"} onClick={() => switchView("inventory")}>Visão geral</button>
+      <button type="button" aria-pressed={expiring} onClick={() => switchView("expiring")}>Testes a vencer</button>
+      <button type="button" aria-pressed={expired} onClick={() => switchView("expired")}>Testes vencidos</button>
     </div>
     {notice && <div className={styles.trialNotice} role={notice.error ? "alert" : "status"}>
       <span>{notice.message}</span>
       <button type="button" className="btn btn-ghost btn-sm" onClick={() => setNotice(null)}>Dispensar</button>
     </div>}
-    {expiring ? <DeadlineFilters days={days} data={trials.data} select={value => {
+    {expired ? null : expiring ? <DeadlineFilters days={days} data={trials.data} select={value => {
       setDays(value);
       setFilter(current => ({ ...current, page: 1 }));
     }}/> : <section className={styles.metrics} aria-label="Indicadores filtrados" aria-busy={query.isFetching}>
@@ -415,7 +449,10 @@ export function PlatformSubscriptionsPanel({ userId }: { userId?: string }) {
     </section>}
     <div className={styles.controls}>
       <div className={styles.controlActions}>
-        {expiring ? <div className={styles.trialHeading}>
+        {expired ? <div className={styles.trialHeading}>
+          <h2>Testes vencidos <span className={styles.expiredCount} aria-live="polite">{total !== undefined && `(${total.toLocaleString("pt-BR")})`}</span></h2>
+          <p>Clínicas ativas, do vencimento mais recente ao mais antigo. A reativação exige confirmação e não gera cobrança.</p>
+        </div> : expiring ? <div className={styles.trialHeading}>
           <h2>Próximos vencimentos</h2>
           <p>Testes de clínicas ativas, do vencimento mais próximo ao mais distante.</p>
         </div> : <fieldset className={styles.filters}>
@@ -430,6 +467,10 @@ export function PlatformSubscriptionsPanel({ userId }: { userId?: string }) {
           <RefreshIcon/>{query.isFetching ? "Atualizando…" : "Atualizar"}
         </button>
       </div>
+      {expired ? <ExpiredTrialFilters value={expiredFilter} onApply={next => {
+        setExpiredFilter(next);
+        setFilter(current => ({ ...current, page: 1 }));
+      }}/> : <>
       <form className={expiring ? styles.trialForm : styles.filterForm} onSubmit={submitSearch} role="search" aria-label="Buscar e filtrar assinaturas">
         <div className={styles.searchField}>
           <label htmlFor="platform-subscription-search">Nome da clínica</label>
@@ -466,6 +507,7 @@ export function PlatformSubscriptionsPanel({ userId }: { userId?: string }) {
         {!searchDisabled && searchChanged && <> {search ? `Busca aplicada: ${search}.` : "Nenhuma busca aplicada."} Envie para atualizar os resultados.</>}
         {expiring ? " Limpar filtros volta ao prazo de 30 dias." : " Limpar filtros preserva a etapa selecionada."}
       </p>
+      </>}
     </div>
 
     {!userId && <p className={styles.error} role="alert">Não foi possível identificar a sessão atual. Entre novamente para consultar as assinaturas.</p>}
@@ -476,23 +518,23 @@ export function PlatformSubscriptionsPanel({ userId }: { userId?: string }) {
     <div className={styles.results} aria-busy={query.isFetching}>
       {userId && query.isPending && <p className={styles.empty} role="status">Carregando assinaturas…</p>}
       {data && !items.length && <div className={styles.empty}>
-        <strong>{expiring ? "Nenhum teste a vencer neste prazo" : "Nenhuma assinatura encontrada"}</strong>
+        <strong>{expired ? "Nenhum teste vencido neste período" : expiring ? "Nenhum teste a vencer neste prazo" : "Nenhuma assinatura encontrada"}</strong>
         <p>{page > 1 ? "Não há registros nesta página. Volte à página anterior." : "Ainda não há registros para o filtro selecionado."}</p>
       </div>}
-      {items.length > 0 && expiring && trials.data && <table className={`${styles.table} ${styles.trialTable}`} role="table">
-        <caption className={styles.srOnly}>Testes a vencer no horário de São Paulo</caption>
+      {items.length > 0 && trialData && <table className={`${styles.table} ${styles.trialTable}`} role="table">
+        <caption className={styles.srOnly}>{expired ? "Testes vencidos" : "Testes a vencer"} no horário de São Paulo</caption>
         <thead role="rowgroup">
           <tr role="row">
             <th scope="col" role="columnheader">Clínica</th>
             <th scope="col" role="columnheader">Plano</th>
-            <th scope="col" role="columnheader" aria-sort="ascending">Vencimento (São Paulo)</th>
-            <th scope="col" role="columnheader">Tempo restante</th>
+            <th scope="col" role="columnheader" aria-sort={expired ? "descending" : "ascending"}>Vencimento (São Paulo)</th>
+            <th scope="col" role="columnheader">{expired ? "Ação" : "Tempo restante"}</th>
           </tr>
         </thead>
-        <tbody role="rowgroup">{trials.data.items.map(item =>
-          <TrialRow key={item.id} item={item} checkedAt={trials.data.checkedAt} onDetails={showDetails}/>)}</tbody>
+        <tbody role="rowgroup">{trialData.items.map(item =>
+          <TrialRow key={item.id} item={item} expired={expired} checkedAt={trialData.checkedAt} onDetails={showDetails}/>)}</tbody>
       </table>}
-      {items.length > 0 && !expiring && <table className={styles.table} role="table">
+      {items.length > 0 && view === "inventory" && <table className={styles.table} role="table">
         <caption className={styles.srOnly}>Lista de assinaturas</caption>
         <thead role="rowgroup">
           <tr role="row">
