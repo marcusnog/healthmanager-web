@@ -4,10 +4,10 @@ import type { PlatformSubscriptionItem } from "@/generated";
 import { renderWithProviders } from "@/test/render";
 import { PlatformSubscriptionsPanel } from "./platform-subscriptions-panel";
 
-const { listExpiredTrials, listExpiringTrials, listPlatformSubscriptions, manageLocalTrial, listTrialReminders, resendTrialReminder } = vi.hoisted(() => ({
-  listExpiredTrials: vi.fn(), listExpiringTrials: vi.fn(), listPlatformSubscriptions: vi.fn(), manageLocalTrial: vi.fn(), listTrialReminders: vi.fn(), resendTrialReminder: vi.fn(),
+const { listTrialHistory, listExpiredTrials, listExpiringTrials, listPlatformSubscriptions, manageLocalTrial, listTrialReminders, resendTrialReminder } = vi.hoisted(() => ({
+  listTrialHistory: vi.fn(), listExpiredTrials: vi.fn(), listExpiringTrials: vi.fn(), listPlatformSubscriptions: vi.fn(), manageLocalTrial: vi.fn(), listTrialReminders: vi.fn(), resendTrialReminder: vi.fn(),
 }));
-vi.mock("@/services/api", () => ({ PlatformSubscriptionsService: { listExpiredTrials, listExpiringTrials, listPlatformSubscriptions, manageLocalTrial, listTrialReminders, resendTrialReminder } }));
+vi.mock("@/services/api", () => ({ PlatformSubscriptionsService: { listTrialHistory, listExpiredTrials, listExpiringTrials, listPlatformSubscriptions, manageLocalTrial, listTrialReminders, resendTrialReminder } }));
 
 const awaiting: PlatformSubscriptionItem = {
   id: "00000000-0000-4000-8000-000000000001", stage: "pending", recordedAt: "2026-12-20T15:30:00Z",
@@ -26,7 +26,63 @@ function metricValue(label: string) {
 }
 
 describe("painel de assinaturas da plataforma", () => {
-  beforeEach(() => { listExpiredTrials.mockReset(); listExpiringTrials.mockReset(); listPlatformSubscriptions.mockReset(); manageLocalTrial.mockReset(); listTrialReminders.mockReset(); resendTrialReminder.mockReset(); });
+  beforeEach(() => { listTrialHistory.mockReset(); listExpiredTrials.mockReset(); listExpiringTrials.mockReset(); listPlatformSubscriptions.mockReset(); manageLocalTrial.mockReset(); listTrialReminders.mockReset(); resendTrialReminder.mockReset(); });
+
+  it("consulta o histórico de prazos por clínica e tipo sem alterar assinaturas", async () => {
+    listPlatformSubscriptions.mockResolvedValue({ items: [], totalCount: 0, page: 1, pageSize: 20 });
+    const record = { id: "a", clinicName: "Clínica Aurora", action: "reactivate", days: 12,
+      recordedAt: "2027-01-01T12:15:00Z", performedBy: "Ana Martins",
+      previousEnd: "2026-12-31T00:20:00Z", newEnd: "2027-01-13T12:15:00Z" };
+    listTrialHistory.mockResolvedValueOnce({ items: [record], totalCount: 11, page: 1, pageSize: 10 })
+      .mockResolvedValueOnce({ items: [{ ...record, action: "extend", days: 1 }], totalCount: 11, page: 2, pageSize: 10 })
+      .mockResolvedValue({ items: [], totalCount: 0, page: 1, pageSize: 10 });
+    renderWithProviders(<PlatformSubscriptionsPanel userId="platform-1"/>);
+    expect(listTrialHistory).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Histórico de prazos" }));
+    expect(await screen.findByText("Reativação")).toBeVisible();
+    expect(listTrialHistory).toHaveBeenCalledWith(undefined, undefined, undefined, 1);
+    expect(screen.getByText("12 dias")).toBeVisible();
+    expect(screen.getByText("Clínica Aurora")).toBeVisible();
+    expect(screen.getByText("Por Ana Martins")).toBeVisible();
+    expect(screen.getByText(/30\/12\/2026.*21:20/)).toBeVisible();
+    expect(screen.getByText(/13\/01\/2027.*09:15/)).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
+    expect(await screen.findByText("Prorrogação")).toBeVisible();
+    expect(screen.getByText("1 dia")).toBeVisible();
+    expect(listTrialHistory).toHaveBeenLastCalledWith(undefined, undefined, undefined, 2);
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "  Aurora  " } });
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "extend" } });
+    await screen.findByText(/Nenhuma alteração encontrada/);
+    expect(listTrialHistory).toHaveBeenLastCalledWith(undefined, "extend", "Aurora", 1);
+    fireEvent.click(screen.getByRole("button", { name: "Limpar filtros" }));
+    await screen.findByText(/Nenhuma reativação ou prorrogação registrada/);
+    expect(listTrialHistory).toHaveBeenLastCalledWith(undefined, undefined, undefined, 1);
+    expect(manageLocalTrial).not.toHaveBeenCalled();
+    expect(resendTrialReminder).not.toHaveBeenCalled();
+  });
+
+  it("isola a consulta nos detalhes do teste e permite recuperar falhas", async () => {
+    const item = { ...registered, status: "trialing", trialManagement: { action: "extend", revision: "v1" } };
+    listPlatformSubscriptions.mockResolvedValue({ items: [item], totalCount: 1, page: 1, pageSize: 20 });
+    listTrialHistory.mockRejectedValueOnce(new Error("internal")).mockResolvedValue({
+      items: [{ id: "b", action: "extend", days: null, performedBy: null, recordedAt: "2027-01-02T11:15:00Z",
+        previousEnd: null, newEnd: null }], totalCount: 1, page: 1, pageSize: 10,
+    });
+    renderWithProviders(<PlatformSubscriptionsPanel userId="platform-2"/>);
+    fireEvent.click(await screen.findByRole("button", { name: "Ver detalhes" }));
+    const dialog = within(screen.getByRole("dialog"));
+    expect(listTrialHistory).not.toHaveBeenCalled();
+    fireEvent.click(dialog.getByRole("button", { name: "Histórico de prazos" }));
+    expect(await dialog.findByRole("alert")).toHaveTextContent("Não foi possível carregar");
+    expect(dialog.queryByRole("searchbox")).not.toBeInTheDocument();
+    fireEvent.click(dialog.getByRole("button", { name: "Atualizar histórico" }));
+    expect(await dialog.findByText("Prorrogação")).toBeVisible();
+    expect(listTrialHistory).toHaveBeenLastCalledWith(item.id, undefined, undefined, 1);
+    expect(dialog.getByText(/administrador não identificado/)).toBeVisible();
+    expect(dialog.getAllByText("Não informado")).toHaveLength(2);
+    expect(dialog.queryByRole("spinbutton")).not.toBeInTheDocument();
+    expect(listTrialReminders).not.toHaveBeenCalled();
+  });
 
   it("filtra vencidos por clínica, período e datas inclusivas", async () => {
     const empty = { items: [], totalCount: 0, page: 1, pageSize: 20 };

@@ -8,12 +8,45 @@ import type { LocalTrialResult } from '../models/LocalTrialResult';
 import type { ManageLocalTrialRequest } from '../models/ManageLocalTrialRequest';
 import type { PlatformSubscriptionsResponse } from '../models/PlatformSubscriptionsResponse';
 import type { ResendTrialReminderRequest } from '../models/ResendTrialReminderRequest';
+import type { TrialHistoryResponse } from '../models/TrialHistoryResponse';
 import type { TrialReminderHistory } from '../models/TrialReminderHistory';
 import type { TrialReminderQueued } from '../models/TrialReminderQueued';
 import type { CancelablePromise } from '../core/CancelablePromise';
 import { OpenAPI } from '../core/OpenAPI';
 import { request as __request } from '../core/request';
 export class PlatformSubscriptionsService {
+    /**
+     * Histórico de reativações e prorrogações dos testes locais (PlatformAdmin)
+     * @param subscriptionId
+     * @param action
+     * @param search
+     * @param page
+     * @returns TrialHistoryResponse Alterações de prazo em ordem cronológica inversa
+     * @throws ApiError
+     */
+    public static listTrialHistory(
+        subscriptionId?: string,
+        action?: 'reactivate' | 'extend',
+        search?: string,
+        page: number = 1,
+    ): CancelablePromise<TrialHistoryResponse> {
+        return __request(OpenAPI, {
+            method: 'GET',
+            url: '/platform/subscriptions/trial-history',
+            query: {
+                'subscriptionId': subscriptionId,
+                'action': action,
+                'search': search,
+                'page': page,
+            },
+            errors: {
+                400: `Filtros inválidos`,
+                401: `Não autenticado`,
+                403: `Acesso restrito à plataforma`,
+                404: `Teste local não encontrado`,
+            },
+        });
+    }
     /**
      * @param id
      * @param page

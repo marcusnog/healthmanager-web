@@ -132,6 +132,8 @@ export type { SourcePage } from './models/SourcePage';
 export type { SpecialtyItem } from './models/SpecialtyItem';
 export type { TenantIntegrationResponse } from './models/TenantIntegrationResponse';
 export type { TenantSettingsResponse } from './models/TenantSettingsResponse';
+export { TrialHistoryEntry } from './models/TrialHistoryEntry';
+export type { TrialHistoryResponse } from './models/TrialHistoryResponse';
 export type { TrialReminderEntry } from './models/TrialReminderEntry';
 export type { TrialReminderHistory } from './models/TrialReminderHistory';
 export type { TrialReminderQueued } from './models/TrialReminderQueued';

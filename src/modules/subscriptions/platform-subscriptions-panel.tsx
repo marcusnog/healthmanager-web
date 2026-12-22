@@ -3,6 +3,7 @@
 import { useLayoutEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ExpiredTrialFilters, defaultExpiredFilter } from "./expired-trial-filters";
+import { TrialHistory } from "./trial-history";
 import { TrialReminderHistory } from "./trial-reminder-history";
 import { LocalTrialForm, type TrialNotice } from "./local-trial-form";
 import type { ExpiringTrialsResponse, PlatformSubscriptionItem } from "@/generated";
@@ -94,14 +95,15 @@ function itemKey(item: PlatformSubscriptionItem) {
   return `${item.stage}:${item.id}`;
 }
 
-function SubscriptionDetails({ item, onClose, opener, onResult }: {
+function SubscriptionDetails({ item, onClose, opener, onResult, userId }: {
+  userId: string;
   item: PlatformSubscriptionItem;
   onClose: () => void;
   opener: HTMLButtonElement;
   onResult: (notice: TrialNotice) => void;
 }) {
   const [saving, setSaving] = useState(false);
-  const [history, setHistory] = useState(false);
+  const [section, setSection] = useState<"subscription" | "reminders" | "changes">("subscription");
   const local = item.stage === "registered" && !!item.trialManagement;
   const dialog = useRef<HTMLDialogElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
@@ -134,10 +136,12 @@ function SubscriptionDetails({ item, onClose, opener, onResult }: {
         <strong>{(pending ? item.maskedEmail : item.clinicName) || "Não informado"}</strong>
       </div>
       {local && <div role="group" aria-label="Seções da assinatura" className={styles.detailSections}>
-        <button type="button" disabled={saving} aria-pressed={!history} onClick={() => setHistory(false)}>Assinatura</button>
-        <button type="button" disabled={saving} aria-pressed={history} onClick={() => setHistory(true)}>Histórico de avisos</button>
+        <button type="button" disabled={saving} aria-pressed={section === "subscription"} onClick={() => setSection("subscription")}>Assinatura</button>
+        <button type="button" disabled={saving} aria-pressed={section === "reminders"} onClick={() => setSection("reminders")}>Histórico de avisos</button>
+        <button type="button" disabled={saving} aria-pressed={section === "changes"} onClick={() => setSection("changes")}>Histórico de prazos</button>
       </div>}
-      {history && local ? <TrialReminderHistory key={item.id} id={item.id} saving={saving} onSaving={setSaving}/> : <>
+      {local && section === "changes" ? <TrialHistory key={item.id} subscriptionId={item.id} userId={userId}/> :
+        local && section === "reminders" ? <TrialReminderHistory key={item.id} id={item.id} saving={saving} onSaving={setSaving}/> : <>
       <dl className={styles.detailsGrid}>
         <div><dt>Plano</dt><dd>{lookup(plans, item.plan, "Não informado")}</dd></div>
         <div><dt>Ciclo</dt><dd>{lookup(cycles, item.cycle, "Não informado")}</dd></div>
@@ -316,7 +320,7 @@ function TrialRow({ item, checkedAt, onDetails, expired }: {
 }
 
 export function PlatformSubscriptionsPanel({ userId }: { userId?: string }) {
-  const [view, setView] = useState<"inventory" | "expiring" | "expired">("inventory");
+  const [view, setView] = useState<"inventory" | "expiring" | "expired" | "changes">("inventory");
   const [days, setDays] = useState<Deadline>(30);
   const [expiredFilter, setExpiredFilter] = useState(defaultExpiredFilter);
   const expiring = view === "expiring";
@@ -423,12 +427,21 @@ export function PlatformSubscriptionsPanel({ userId }: { userId?: string }) {
     setFilter(current => ({ ...current, ...emptyFilters, page: 1 }));
   }
 
-  return <section className={styles.shell} aria-label="Acompanhamento de assinaturas">
-    <div className={styles.views} role="group" aria-label="Visão de assinaturas">
+  const views = <div className={styles.views} role="group" aria-label="Visão de assinaturas">
       <button type="button" aria-pressed={view === "inventory"} onClick={() => switchView("inventory")}>Visão geral</button>
       <button type="button" aria-pressed={expiring} onClick={() => switchView("expiring")}>Testes a vencer</button>
       <button type="button" aria-pressed={expired} onClick={() => switchView("expired")}>Testes vencidos</button>
-    </div>
+      <button type="button" aria-pressed={view === "changes"} onClick={() => switchView("changes")}>Histórico de prazos</button>
+    </div>;
+
+  if (view === "changes") return <section className={styles.shell} aria-label="Acompanhamento de assinaturas">
+    {views}
+    {userId ? <TrialHistory key={userId} userId={userId}/> :
+      <p className={styles.error} role="alert">Entre novamente para consultar o histórico.</p>}
+  </section>;
+
+  return <section className={styles.shell} aria-label="Acompanhamento de assinaturas">
+    {views}
     {notice && <div className={styles.trialNotice} role={notice.error ? "alert" : "status"}>
       <span>{notice.message}</span>
       <button type="button" className="btn btn-ghost btn-sm" onClick={() => setNotice(null)}>Dispensar</button>
@@ -557,6 +570,6 @@ export function PlatformSubscriptionsPanel({ userId }: { userId?: string }) {
         </nav>
       </footer>
     </div>
-    {selection && selectedItem && <SubscriptionDetails item={selectedItem} opener={selection.opener} onResult={finishTrialChange} onClose={() => setSelection(null)}/>}
+    {userId && selection && selectedItem && <SubscriptionDetails userId={userId} item={selectedItem} opener={selection.opener} onResult={finishTrialChange} onClose={() => setSelection(null)}/>}
   </section>;
 }
