@@ -30,6 +30,34 @@ it("mostra plano mensal, renovação no fuso de São Paulo e aviso de simulaçã
   expect(screen.queryByRole("button")).not.toBeInTheDocument();
 });
 
+it("mostra o fim do teste local, o valor de referência e nenhuma renovação ou cobrança", async () => {
+  subscriptionCurrent.mockResolvedValue({
+    ...active, status: "trialing", plan: "profissional", portalAvailable: false, cancelAtPeriodEnd: true,
+  });
+  show();
+  expect(await screen.findByRole("heading", { name: "Profissional" })).toBeVisible();
+  expect(screen.getByText("Plano em teste")).toBeVisible();
+  expect(screen.getByText("Em período de teste")).toBeVisible();
+  expect(screen.getByText(/R\$\s*199,00/)).toBeVisible();
+  expect(screen.getByText("Valor ilustrativo do catálogo")).toBeVisible();
+  expect(screen.getByText("Ciclo de referência")).toBeVisible();
+  expect(screen.getByText("Fim do teste")).toBeVisible();
+  expect(screen.getByText("9 de janeiro de 2099")).toBeVisible();
+  expect(screen.getByText("Sem renovação automática do teste")).toBeVisible();
+  expect(screen.getByText("Nenhuma cobrança real é realizada.")).toBeVisible();
+  expect(screen.queryByText("Próxima renovação")).not.toBeInTheDocument();
+  expect(screen.queryByText("Cancelamento programado para o fim do período.")).not.toBeInTheDocument();
+  expect(screen.queryByText("Ambiente de homologação")).not.toBeInTheDocument();
+});
+
+it("não infere período de teste somente pela indisponibilidade do portal", async () => {
+  subscriptionCurrent.mockResolvedValue({ ...active, portalAvailable: false });
+  show();
+  expect(await screen.findByText("Ativa")).toBeVisible();
+  expect(screen.getByText("Próxima renovação")).toBeVisible();
+  expect(screen.queryByText("Fim do teste")).not.toBeInTheDocument();
+});
+
 it("exibe o total anual do catálogo em vez de uma parcela mensal", async () => {
   subscriptionCurrent.mockResolvedValue({ ...active, plan: "profissional", cycle: "annual" });
   show();
@@ -69,10 +97,10 @@ it("não inventa plano, valor, ciclo, status ou data quando ausentes", async () 
   expect(screen.queryByText("Próxima renovação")).not.toBeInTheDocument();
 });
 
-it("distingue clínica sem vínculo Stripe de assinatura cancelada", async () => {
+it("distingue clínica sem vínculo de assinatura cancelada", async () => {
   subscriptionCurrent.mockResolvedValue({ ...active, status: "none" });
   show();
-  expect(await screen.findByText("Nenhuma assinatura vinculada à Stripe")).toBeVisible();
+  expect(await screen.findByText("Nenhuma assinatura vinculada")).toBeVisible();
   expect(screen.queryByText("Próxima renovação")).not.toBeInTheDocument();
 });
 

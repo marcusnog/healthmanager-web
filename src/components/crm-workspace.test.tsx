@@ -252,7 +252,7 @@ describe("CrmWorkspace", () => {
     const button = await screen.findByRole("button", { name: "Minha assinatura" });
     expect(subscriptionCurrent).not.toHaveBeenCalled();
     fireEvent.click(button);
-    expect(await screen.findByText("Nenhuma assinatura vinculada à Stripe")).toBeVisible();
+    expect(await screen.findByText("Nenhuma assinatura vinculada")).toBeVisible();
     expect(button).toHaveAttribute("aria-current", "page");
     expect(subscriptionCurrent).toHaveBeenCalledTimes(1);
   });

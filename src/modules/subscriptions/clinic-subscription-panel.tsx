@@ -42,12 +42,13 @@ function SubscriptionDetails({ subscription, checkedAt }: {
   const renewal = subscription.status === "active" && subscription.cancelAtPeriodEnd === false &&
     validEnd && validEnd.getTime() > checkedAt;
   const status = statusInfo(subscription.status);
-  const scheduledCancellation = subscription.cancelAtPeriodEnd === true && subscription.status !== "canceled";
+  const trialing = subscription.status === "trialing";
+  const scheduledCancellation = subscription.cancelAtPeriodEnd === true && subscription.status !== "canceled" && !trialing;
 
   return <article className={styles.card}>
     <header className={styles.cardHeader}>
       <div>
-        <p className={styles.label}>Plano contratado</p>
+        <p className={styles.label}>{trialing ? "Plano em teste" : "Plano contratado"}</p>
         <h2 className={styles.plan}>{plan?.name ?? "Não informado"}</h2>
       </div>
       <div className={styles.status}>
@@ -60,18 +61,18 @@ function SubscriptionDetails({ subscription, checkedAt }: {
         <dt>Valor do plano</dt>
         <dd><span className={styles.price}>{cents !== null ? currency.format(cents / 100) : "Não informado"}</span>
         {cycle && <p className={styles.muted}>{subscription.cycle === "annual" ? "Total de 12 meses" : "Por mês"}</p>}
-        <p className={styles.muted}>Referência do catálogo de teste</p></dd>
+        <p className={styles.muted}>Valor ilustrativo do catálogo</p></dd>
       </div>
       <div>
-        <dt>Ciclo contratado</dt>
+        <dt>{trialing ? "Ciclo de referência" : "Ciclo contratado"}</dt>
         <dd>{cycle ?? "Não informado"}</dd>
       </div>
       <div>
-        <dt>{renewal ? "Próxima renovação" : "Fim do período informado"}</dt>
+        <dt>{trialing ? "Fim do teste" : renewal ? "Próxima renovação" : "Fim do período informado"}</dt>
         <dd>{validEnd
           ? <time dateTime={validEnd.toISOString()}>{dateFormat.format(validEnd)}</time>
           : "Não informado"}
-        {!renewal && <p className={styles.muted}>Sem renovação confirmada</p>}</dd>
+        {!renewal && <p className={styles.muted}>{trialing ? "Sem renovação automática do teste" : "Sem renovação confirmada"}</p>}</dd>
       </div>
     </dl>
     {scheduledCancellation && <div className={styles.notice} role="status">
@@ -95,8 +96,8 @@ export function ClinicSubscriptionPanel({ clinicId }: { clinicId?: string }) {
 
   return <section className={styles.shell} aria-label="Minha assinatura">
     <aside className={styles.sandbox}>
-      <strong>Ambiente de homologação</strong>
-      <span>Assinatura simulada. Nenhuma cobrança real é realizada.</span>
+      <strong>Cobranças desativadas</strong>
+      <span>{query.data?.portalAvailable === true ? "Assinatura simulada. Nenhuma cobrança real é realizada." : "Nenhuma cobrança real é realizada."}</span>
     </aside>
     {!clinicId ? <div className={styles.card} role="alert">
       Não foi possível identificar a clínica da sessão. Entre novamente para consultar a assinatura.
@@ -107,8 +108,8 @@ export function ClinicSubscriptionPanel({ clinicId }: { clinicId?: string }) {
           : "Não foi possível consultar a assinatura. Confira sua conexão e tente novamente."}</p>
         <button type="button" className="btn btn-ghost mt-4" disabled={query.isFetching} onClick={() => void query.refetch()}>Tentar novamente</button>
       </div> : query.data.status === "none" ? <div className={styles.card}>
-        <h2>Nenhuma assinatura vinculada à Stripe</h2>
-        <p className={styles.muted}>Esta clínica ainda não possui uma assinatura de teste vinculada à Stripe.</p>
+        <h2>Nenhuma assinatura vinculada</h2>
+        <p className={styles.muted}>Esta clínica ainda não possui um plano vinculado.</p>
       </div> : <SubscriptionDetails subscription={query.data} checkedAt={query.dataUpdatedAt} />}
   </section>;
 }
