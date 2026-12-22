@@ -34,11 +34,18 @@ export function TrialReminderHistory({ id, saving, onSaving }: Props) {
     queryKey: [...key, page],
     queryFn: () => PlatformSubscriptionsService.listTrialReminders(id, page),
     retry: false, gcTime: 0, staleTime: 0,
-    refetchInterval: saving || confirm ? false : 30_000,
+    refetchInterval: saving ? false : 30_000,
   });
 
+  const resendAvailable = data?.resendAvailable === true;
+  if (confirm && (isError || !resendAvailable || !data?.items.some(entry =>
+    entry.id === confirm.id && entry.revision === confirm.revision && entry.canResend
+  ))) {
+    setConfirm(null);
+  }
+
   async function send(entry: TrialReminderEntry) {
-    if (lock.current || saving || !entry.canResend) return;
+    if (lock.current || saving || isFetching || isError || !resendAvailable || !entry.canResend) return;
     lock.current = true;
     onSaving(true);
     setFeedback(null);
@@ -68,6 +75,9 @@ export function TrialReminderHistory({ id, saving, onSaving }: Props) {
       }}>Atualizar histórico</button>
     </div>
     <p>Horário de São Paulo. “Enviado” indica que o servidor de e-mail aceitou a mensagem.</p>
+    {data && !isError && !resendAvailable && <div className={styles.unavailable} role="status">
+      O reenvio de avisos está temporariamente indisponível.
+    </div>}
     {feedback && <div className={styles.feedback} role={feedback.error ? "alert" : "status"}>{feedback.text}</div>}
     {isPending ? <p role="status">Carregando avisos…</p> : isError ?
       <p role="alert">Não foi possível carregar os avisos. Atualize o histórico para tentar novamente.</p> :
@@ -93,13 +103,13 @@ export function TrialReminderHistory({ id, saving, onSaving }: Props) {
                 entry.lastAttemptAt ? "Última tentativa em " + time(entry.lastAttemptAt) :
                   "Registro em " + time(entry.recordedAt)} · {entry.attempts} {entry.attempts === 1 ? "tentativa" : "tentativas"}</p>
               {entry.nextAttemptAt && <p>Nova tentativa a partir de {time(entry.nextAttemptAt)}</p>}
-              {entry.resendAfter && <p>Reenvio disponível a partir de {time(entry.resendAfter)}</p>}
-              {entry.canResend && (confirming ? <div className={styles.confirm}>
+              {resendAvailable && entry.resendAfter && <p>Reenvio disponível a partir de {time(entry.resendAfter)}</p>}
+              {resendAvailable && entry.canResend && (confirming ? <div className={styles.confirm}>
                 <strong>Reenviar o aviso para {entry.maskedEmail ?? "este administrador"}?</strong>
                 <p>O sistema enviará um único e-mail sobre o vencimento de {time(entry.trialEndsAt)}.</p>
                 <div className={styles.actions}>
                   <button type="button" disabled={saving} onClick={() => setConfirm(null)}>Cancelar</button>
-                  <button type="button" className={styles.primary} disabled={saving} onClick={() => void send(entry)}>
+                  <button type="button" className={styles.primary} disabled={saving || isFetching} onClick={() => void send(entry)}>
                     {saving ? "Solicitando…" : "Confirmar reenvio"}
                   </button>
                 </div>
