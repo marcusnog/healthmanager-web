@@ -22,6 +22,7 @@ const {
   ownerSettlementCreate,
   healthInsurancesList,
   listPlatformSubscriptions,
+  subscriptionCurrent,
   tenantSettingsGet,
   authChangePassword,
 } =
@@ -43,6 +44,7 @@ const {
     ownerSettlementCreate: vi.fn(),
     healthInsurancesList: vi.fn(),
     listPlatformSubscriptions: vi.fn(),
+    subscriptionCurrent: vi.fn(),
     tenantSettingsGet: vi.fn(),
     authChangePassword: vi.fn(),
   }));
@@ -62,6 +64,7 @@ vi.mock("@/services/api", () => ({
     authChangePassword,
   },
   PlatformSubscriptionsService: { listPlatformSubscriptions },
+  SubscriptionsService: { subscriptionCurrent },
   healthInsurancesList,
   specialtiesList: async () => ({ items: [] }),
   availabilitiesList: async () => ({ items: [] }),
@@ -125,6 +128,7 @@ describe("CrmWorkspace", () => {
     financialSummary.mockReset();
     professionalSettlementsList.mockReset();
     listPlatformSubscriptions.mockReset().mockResolvedValue({ items: [], totalCount: 0, page: 1, pageSize: 20 });
+    subscriptionCurrent.mockReset().mockResolvedValue({ status: "none", plan: null, cycle: null, currentPeriodEnd: null, cancelAtPeriodEnd: false, portalAvailable: false });
     tenantSettingsGet.mockReset();
     authChangePassword.mockReset().mockResolvedValue(undefined);
     mockFinancialQueries();
@@ -139,6 +143,8 @@ describe("CrmWorkspace", () => {
     expect(authClinicAccess).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "Assinaturas" })).toHaveAttribute("aria-current", "page");
     expect(screen.getByRole("button", { name: "Minha conta" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Minha assinatura" })).not.toBeInTheDocument();
+    expect(subscriptionCurrent).not.toHaveBeenCalled();
     expect(screen.queryByRole("button", { name: "Pacientes" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Dashboard" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Nova consulta" })).not.toBeInTheDocument();
@@ -236,6 +242,27 @@ describe("CrmWorkspace", () => {
     expect(await screen.findByRole("button", { name: "Dashboard" })).toBeVisible();
     expect(screen.queryByRole("button", { name: "Assinaturas" })).not.toBeInTheDocument();
     expect(listPlatformSubscriptions).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Minha assinatura" })).not.toBeInTheDocument();
+    expect(subscriptionCurrent).not.toHaveBeenCalled();
+  });
+
+  it.each([{ permissions: [] }, { permissions: ["screen.pacientes"] }])("oferece Minha assinatura ao Admin com permissões %j", async ({ permissions }) => {
+    seedSession({ role: "Admin", permissions });
+    renderWithProviders(<CrmWorkspace />);
+    const button = await screen.findByRole("button", { name: "Minha assinatura" });
+    expect(subscriptionCurrent).not.toHaveBeenCalled();
+    fireEvent.click(button);
+    expect(await screen.findByText("Nenhuma assinatura vinculada")).toBeVisible();
+    expect(button).toHaveAttribute("aria-current", "page");
+    expect(subscriptionCurrent).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["Secretary", "Doctor"])("exclui Minha assinatura das permissões de tela para %s", async role => {
+    seedSession({ role, permissions: ["screen.pacientes", "screen.clinic-subscription"] });
+    renderWithProviders(<CrmWorkspace />);
+    const menu = await screen.findByRole("navigation", { name: "Menu principal" });
+    expect(within(menu).queryByRole("button", { name: "Minha assinatura" })).not.toBeInTheDocument();
+    expect(subscriptionCurrent).not.toHaveBeenCalled();
   });
 
   it("shows a load failure with a retry while keeping the session signed in", async () => {

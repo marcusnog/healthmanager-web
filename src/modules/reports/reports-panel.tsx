@@ -150,8 +150,8 @@ function ReportBrowser({ directory, clinic, canSellInjectable }: { directory: Re
         autoTable(pdf, { startY: 30, head: [headers], body: rows.map(row => [row.label, ...(showDoctor ? [doctorCell(row)] : []), ...row.metrics.map(metricText)]) });
         pdf.save(`${id}-${start}-${end}.pdf`);
       } else {
-        const { Workbook } = await import("exceljs");
-        const workbook = new Workbook();
+        const { default: ExcelJS } = await import("exceljs/dist/exceljs.min.js");
+        const workbook = new ExcelJS.Workbook();
         const sheet = workbook.addWorksheet("Relatório");
         sheet.addRow([report.title]); sheet.addRow([`Período: ${period}`]); sheet.addRow(headers);
         rows.forEach(row => sheet.addRow([row.label, ...(showDoctor ? [doctorCell(row)] : []), ...row.metrics.map(m => m.value ?? "Indefinido")]));
