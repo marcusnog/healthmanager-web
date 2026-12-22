@@ -54,6 +54,13 @@
 .detailsGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 16px; margin: 17px 0 24px; }
 .detailsGrid div { min-width: 0; }
 .detailsGrid dd { margin: 5px 0 0; font-size: 14px; font-weight: 650; overflow-wrap: anywhere; }
+.detailSections { display: flex; gap: 4px; background: #edf1f6; padding: 4px; border-radius: 10px; margin: 14px 0 18px; }
+.detailSections button {
+  flex: 1; border: 1px solid transparent; color: #52617a; font-weight: 600; font-size: 13px;
+  background: transparent; padding: 7px 4px; min-height: 38px; cursor: pointer; border-radius: 7px;
+}
+.detailSections button[aria-pressed="true"] { background: white; color: #163e70; border-color: #d4dfea; }
+.detailSections button:focus-visible { outline: 2px solid var(--brand); }
 .detailsHistory { border-top: 1px solid #e1e5eb; padding-top: 17px; }
 .detailsHistoryHeader { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; margin-bottom: 10px; }
 .detailsHistoryHeader h3 { margin: 0; font-size: 15px; font-weight: 700; }

@@ -2,6 +2,7 @@
 
 import { useLayoutEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { TrialReminderHistory } from "./trial-reminder-history";
 import { LocalTrialForm, type TrialNotice } from "./local-trial-form";
 import type { PlatformSubscriptionItem } from "@/generated";
 import { PlatformSubscriptionsService } from "@/services/api";
@@ -99,6 +100,8 @@ function SubscriptionDetails({ item, onClose, opener, onResult }: {
   onResult: (notice: TrialNotice) => void;
 }) {
   const [saving, setSaving] = useState(false);
+  const [history, setHistory] = useState(false);
+  const local = item.stage === "registered" && !!item.trialManagement;
   const dialog = useRef<HTMLDialogElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
   const titleId = useId();
@@ -129,6 +132,11 @@ function SubscriptionDetails({ item, onClose, opener, onResult }: {
         <span className={styles.detailsLabel}>{pending ? "Contato" : "Clínica"}</span>
         <strong>{(pending ? item.maskedEmail : item.clinicName) || "Não informado"}</strong>
       </div>
+      {local && <div role="group" aria-label="Seções da assinatura" className={styles.detailSections}>
+        <button type="button" disabled={saving} aria-pressed={!history} onClick={() => setHistory(false)}>Assinatura</button>
+        <button type="button" disabled={saving} aria-pressed={history} onClick={() => setHistory(true)}>Histórico de avisos</button>
+      </div>}
+      {history && local ? <TrialReminderHistory key={item.id} id={item.id} saving={saving} onSaving={setSaving}/> : <>
       <dl className={styles.detailsGrid}>
         <div><dt>Plano</dt><dd>{lookup(plans, item.plan, "Não informado")}</dd></div>
         <div><dt>Ciclo</dt><dd>{lookup(cycles, item.cycle, "Não informado")}</dd></div>
@@ -155,6 +163,7 @@ function SubscriptionDetails({ item, onClose, opener, onResult }: {
         </dl>
       </section>
       <LocalTrialForm key={item.trialManagement?.revision} item={item} saving={saving} onSaving={setSaving} onResult={onResult}/>
+      </>}
     </div>
   </dialog>;
 }
