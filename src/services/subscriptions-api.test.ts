@@ -29,7 +29,14 @@ describe("API pública de assinaturas", () => {
     expect(fetch.mock.calls.map(call => call[0])).toEqual(["/backend/subscriptions/complete", "/backend/subscriptions/resend"]);
   });
 
+  it("aceita o endereço opaco do checkout de teste retornado pela API", () => {
+    const hosted = "https://checkout.stripe.com/c/pay/opaque-token#checkout";
+    expect(validateCheckoutUrl(hosted)).toBe(hosted);
+  });
+
   it.each([
+    "https://checkout.stripe.com/c/pay/cs%5Flive_fixture",
+    "https://checkout.stripe.com/",
     "https://checkout.stripe.com/c/pay/cs_live_mock",
     "http://checkout.stripe.com/c/pay/cs_test_mock",
     "https://checkout.stripe.com.evil.example/c/pay/cs_test_mock",

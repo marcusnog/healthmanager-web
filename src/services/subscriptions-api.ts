@@ -6,7 +6,7 @@ function stripeUrl(value: unknown, origin: string) {
   try {
     if (typeof value !== "string" || value !== value.trim()) throw new Error();
     const url = new URL(value);
-    if (!url.pathname.startsWith("/c/pay/cs_test_") || url.origin !== origin || url.username || url.password || url.pathname === "/") throw new Error();
+    if (/cs_live_/i.test(decodeURIComponent(value)) || url.origin !== origin || url.username || url.password || url.pathname === "/") throw new Error();
     return url.href;
   } catch {
     throw new Error("Não foi possível abrir a página segura da Stripe. Tente novamente.");
