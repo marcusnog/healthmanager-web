@@ -124,6 +124,84 @@ function commitmentTitle(block: DoctorScheduleBlock) {
   return block.reason || "Compromisso";
 }
 
+type AgendaEvent =
+  | { kind: "appointment"; appointment: AppointmentResponse; start: number; end: number; doctorId?: string }
+  | { kind: "commitment"; block: DoctorScheduleBlock; segment: NonNullable<ReturnType<typeof commitmentSegment>>; start: number; end: number; doctorId: string };
+
+function appointmentEvent(appointment: AppointmentResponse): AgendaEvent {
+  const start = new Date(appointment.startAt ?? "").getTime();
+  const end = appointment.endAt ? new Date(appointment.endAt).getTime() : start + 30 * 60_000;
+  return { kind: "appointment", appointment, start, end, doctorId: appointment.doctorId };
+}
+
+function commitmentEvents(blocks: DoctorScheduleBlock[], day: string): AgendaEvent[] {
+  return blocks.flatMap(block => {
+    const segment = commitmentSegment(block, day);
+    return segment ? [{ kind: "commitment", block, segment, start: new Date(block.startAt).getTime(), end: new Date(block.endAt).getTime(), doctorId: block.doctorId }] : [];
+  });
+}
+
+function dailyGroups(events: AgendaEvent[]) {
+  const groups: AgendaEvent[][] = [];
+  let groupEnd = -Infinity;
+  for (const event of events.sort((a, b) => a.start - b.start)) {
+    if (!groups.length || event.start >= groupEnd) {
+      groups.push([]);
+      groupEnd = event.end;
+    }
+    groups[groups.length - 1].push(event);
+    groupEnd = Math.max(groupEnd, event.end);
+  }
+  return groups;
+}
+
+function weeklyGroups(events: AgendaEvent[]) {
+  const groups: AgendaEvent[][] = [];
+  for (const event of events.sort((a, b) => a.start - b.start)) {
+    const connected = groups.filter(group => group.some(other =>
+      (event.kind === "appointment" && other.kind === "appointment" && event.start === other.start) ||
+      (event.doctorId === other.doctorId && (event.kind === "commitment" || other.kind === "commitment") && event.start < other.end && other.start < event.end)
+    ));
+    if (connected.length === 0) {
+      groups.push([event]);
+    } else {
+      connected[0].push(...connected.slice(1).flat(), event);
+      for (const group of connected.slice(1)) groups.splice(groups.indexOf(group), 1);
+    }
+  }
+  const rowStart = (group: AgendaEvent[]) => group.find(event => event.kind === "appointment")?.start ?? group[0].start;
+  return groups.map(group => group.sort((a, b) => a.start - b.start)).sort((a, b) => rowStart(a) - rowStart(b));
+}
+
+function assignLanes(group: AgendaEvent[]) {
+  const laneEnds: number[] = [];
+  const placements = group.map(event => {
+    let lane = laneEnds.findIndex(end => end <= event.start);
+    if (lane === -1) lane = laneEnds.length;
+    laneEnds[lane] = event.end;
+    return { event, lane };
+  });
+  return { lanes: laneEnds.length, placements };
+}
+
+function weeklyPlacements(group: AgendaEvent[]) {
+  if (group.every(event => event.kind === "appointment")) {
+    return { lanes: group.length, placements: group.map(event => ({ event, style: {} })) };
+  }
+  const boundaries = [...new Set(group.flatMap(event => [event.start, event.end]))].sort((a, b) => a - b);
+  const { lanes, placements } = assignLanes(group);
+  return {
+    lanes,
+    placements: placements.map(({ event, lane }) => ({
+      event,
+      style: {
+        gridColumn: lane + 1,
+        gridRow: `${boundaries.indexOf(event.start) + 1} / ${boundaries.indexOf(event.end) + 1}`,
+      },
+    })),
+  };
+}
+
 function appointmentColorStyle(status?: string, filled = false) {
   const variant = resolveAppointmentStatus(status);
   const color = `var(--agenda-${variant})`;
@@ -183,7 +261,7 @@ export function AppointmentBoard({
   onPageChange,
 }: {
   appointments: AppointmentResponse[];
-  /** One-off closures of a doctor's agenda (commitments) overlapping the visible range. */
+  /** Commitments of a doctor overlapping the visible range. */
   scheduleBlocks?: DoctorScheduleBlock[];
   receivables?: ReceivableResponse[];
   patients: PatientResponse[];
@@ -499,8 +577,8 @@ export function AppointmentBoard({
           onCreated={(created) => {
             const conflicts = created.conflictingAppointments ?? 0;
             setFeedback(conflicts > 0
-              ? `Compromisso salvo. ${conflicts} consulta(s) já marcada(s) nesse período continuam ativas: remarque ou cancele.`
-              : "Compromisso salvo. Novos agendamentos nesse período ficam bloqueados.");
+              ? `Compromisso salvo. ${conflicts === 1 ? "A consulta nesse período continua agendada." : `As ${conflicts} consultas nesse período continuam agendadas.`}`
+              : "Compromisso salvo. É possível marcar consultas no mesmo período.");
             setIsCommitmentFormOpen(false);
           }}
         />
@@ -995,16 +1073,21 @@ function DailyTimeRuler({ appointments, blocks, onBlockClick, appointmentDate, p
     return date.getHours() * 60 + date.getMinutes();
   };
   const valid = appointments.filter(apt => apt.startAt && Number.isFinite(new Date(apt.startAt).getTime()));
-  const start = Math.min(480, ...valid.map(apt => Math.floor(minutes(apt.startAt!) / 60) * 60));
+  const commitments = commitmentEvents(blocks, appointmentDate).filter(event => event.kind === "commitment");
+  const timedCommitments = commitments.filter(event => !event.segment.allDay);
+  const start = Math.min(480, ...valid.map(apt => Math.floor(minutes(apt.startAt!) / 60) * 60), ...timedCommitments.map(event => Math.floor(event.segment.startMinute / 60) * 60));
   const end = Math.max(1080, ...valid.map(apt => {
     const finish = minutes(apt.startAt!) + (apt.endAt ? (new Date(apt.endAt).getTime() - new Date(apt.startAt!).getTime()) / 60_000 : 30);
     return Math.ceil(finish / 60) * 60;
-  }));
+  }), ...timedCommitments.map(event => Math.ceil(event.segment.endMinute / 60) * 60));
   const height = "clamp(320px, 52dvh, 600px)";
   const position = (minute: number) => `${(minute - start) / (end - start) * 100}%`;
   const columns = [...doctors.map(doctor => ({ id: doctor.id, name: doctor.name ?? "Médico" }))];
   for (const apt of valid) {
     if (!columns.some(column => column.id === apt.doctorId)) columns.push({ id: apt.doctorId, name: "Médico não informado" });
+  }
+  for (const event of commitments) {
+    if (!columns.some(column => column.id === event.doctorId)) columns.push({ id: event.doctorId, name: event.block.doctorName });
   }
   if (!columns.length) columns.push({ id: undefined, name: "Consultas" });
   const localToday = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
@@ -1022,45 +1105,36 @@ function DailyTimeRuler({ appointments, blocks, onBlockClick, appointmentDate, p
           })}
         </div>
         {columns.map(column => {
-          const items = valid.filter(apt => apt.doctorId === column.id).sort((a, b) => new Date(a.startAt!).getTime() - new Date(b.startAt!).getTime());
-          const groups: AppointmentResponse[][] = [];
-          let groupEnd = 0;
-          for (const apt of items) {
-            const begin = new Date(apt.startAt!).getTime();
-            const finish = apt.endAt ? new Date(apt.endAt).getTime() : begin + 30 * 60_000;
-            if (!groups.length || begin >= groupEnd) { groups.push([]); groupEnd = finish; }
-            groups[groups.length - 1].push(apt);
-            groupEnd = Math.max(groupEnd, finish);
-          }
+          const groups = dailyGroups([
+            ...valid.filter(apt => apt.doctorId === column.id).map(appointmentEvent),
+            ...commitments.filter(event => event.doctorId === column.id),
+          ]);
           return <div key={column.id ?? "unknown"} className="relative min-w-0 border-l border-[var(--border)]" style={{ height, backgroundImage: `repeating-linear-gradient(to bottom, var(--border) 0px, var(--border) 1px, transparent 1px, transparent ${60 / (end - start) * 100}%)` }}>
-            {blocks.filter(block => block.doctorId === column.id).map(block => {
-              const segment = commitmentSegment(block, appointmentDate);
-              if (!segment) return null;
-              const from = Math.max(segment.startMinute, start);
-              const to = Math.min(segment.endMinute, end);
-              if (to <= from) return null;
-              const label = `${commitmentTitle(block)}, ${segment.allDay ? "dia inteiro" : `${formatMinutes(segment.startMinute)} - ${formatMinutes(segment.endMinute)}`}`;
-              return <button type="button" key={block.id} data-commitment-id={block.id} aria-label={`Compromisso: ${label}`} title={label} onClick={() => onBlockClick(block)} className="absolute inset-x-0 overflow-hidden border-y border-dashed border-[var(--border-strong)] bg-[var(--bg)] px-1.5 py-1 text-left text-xs leading-tight text-[var(--muted)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]" style={{ top: position(from), height: `${(to - from) / (end - start) * 100}%` }}>
-                <strong className="block truncate font-semibold text-[var(--ink)]">{commitmentTitle(block)}</strong>
-                {to - from >= 60 ? <span className="block truncate">{segment.allDay ? "Dia inteiro" : `${formatMinutes(segment.startMinute)}–${formatMinutes(segment.endMinute)}`}</span> : null}
-              </button>;
-            })}
             {groups.flatMap(group => {
-              const laneEnds: number[] = [];
-              const placements = group.map(apt => {
-                const begin = new Date(apt.startAt!).getTime();
-                const finish = apt.endAt ? new Date(apt.endAt).getTime() : begin + 30 * 60_000;
-                let lane = laneEnds.findIndex(end => end <= begin);
-                if (lane === -1) lane = laneEnds.length;
-                laneEnds[lane] = finish;
-                return { apt, lane, duration: (finish - begin) / 60_000 };
-              });
-              return placements.map(({ apt, lane, duration }) => {
+              const { lanes, placements } = assignLanes(group);
+              return placements.map(({ event, lane }) => {
+                const laneStyle = {
+                  left: `calc(${lane / lanes * 100}% + 3px)`,
+                  width: `calc(${100 / lanes}% - 6px)`,
+                };
+                if (event.kind === "commitment") {
+                  const { block, segment } = event;
+                  const from = Math.max(segment.startMinute, start);
+                  const to = Math.min(segment.endMinute, end);
+                  if (to <= from) return null;
+                  const label = `${commitmentTitle(block)}, ${segment.allDay ? "dia inteiro" : `${formatMinutes(segment.startMinute)} - ${formatMinutes(segment.endMinute)}`}`;
+                  return <button type="button" key={block.id} data-commitment-id={block.id} aria-label={`Compromisso: ${label}`} title={label} onClick={() => onBlockClick(block)} className="absolute overflow-hidden rounded-sm border border-dashed border-[var(--border-strong)] bg-[var(--bg)] px-1.5 py-0 text-left text-[var(--muted)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]" style={{ ...laneStyle, fontSize: "12px", lineHeight: "12px", top: position(from), height: `calc(${(to - from) / (end - start) * 100}% - 2px)` }}>
+                    <strong className="block truncate font-semibold text-[var(--ink)]">{commitmentTitle(block)}</strong>
+                    {to - from >= 60 ? <span className="block truncate">{segment.allDay ? "Dia inteiro" : `${formatMinutes(segment.startMinute)}–${formatMinutes(segment.endMinute)}`}</span> : null}
+                  </button>;
+                }
+                const apt = event.appointment;
+                const duration = (event.end - event.start) / 60_000;
                 const patient = patientMap[apt.patientId ?? ""];
                 const statusLabel = appointmentStatusLabel(apt.status);
                 const notesId = apt.notes?.trim() ? `${notesIdPrefix}-${apt.id ?? `${column.id}-${apt.startAt}-${lane}`}` : undefined;
                 const label = `${patient?.name ?? apt.patientName ?? "Paciente"}, ${formatTime(apt.startAt!)}${apt.endAt ? ` - ${formatTime(apt.endAt)}` : ""}, ${statusLabel}`;
-                return <button type="button" key={apt.id} data-appointment-id={apt.id} aria-label={`Editar consulta: ${label}`} aria-describedby={notesId} title={[label, apt.notes?.trim()].filter(Boolean).join("\n")} onClick={() => onEdit(apt)} className="agenda-time-card absolute overflow-hidden rounded-sm border px-1.5 text-left text-xs leading-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]" style={{ ...appointmentColorStyle(apt.status, true), fontSize: "12px", lineHeight: "12px", top: position(minutes(apt.startAt!)), height: `calc(${duration / (end - start) * 100}% - 2px)`, left: `calc(${lane / laneEnds.length * 100}% + 3px)`, width: `calc(${100 / laneEnds.length}% - 6px)` }}>
+                return <button type="button" key={apt.id} data-appointment-id={apt.id} aria-label={`Editar consulta: ${label}`} aria-describedby={notesId} title={[label, apt.notes?.trim()].filter(Boolean).join("\n")} onClick={() => onEdit(apt)} className="agenda-time-card absolute overflow-hidden rounded-sm border px-1.5 text-left text-xs leading-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]" style={{ ...appointmentColorStyle(apt.status, true), fontSize: "12px", lineHeight: "12px", top: position(minutes(apt.startAt!)), height: `calc(${duration / (end - start) * 100}% - 2px)`, ...laneStyle }}>
                   <span className="agenda-time-content">
                     <span className="agenda-time-patient">
                       <strong className="min-w-0 flex-1 truncate">{patient?.name ?? apt.patientName ?? "Paciente"}</strong>
@@ -1257,7 +1331,7 @@ function WeekGrid({
     const map: Record<string, AppointmentResponse[]> = {};
     for (const day of weekDays) map[day] = [];
     for (const apt of appointments) {
-      const day = apt.startAt?.slice(0, 10);
+      const day = apt.startAt ? toLocalDateTime(apt.startAt).slice(0, 10) : undefined;
       if (day && map[day]) map[day].push(apt);
     }
     return map;
@@ -1286,12 +1360,8 @@ function WeekGrid({
         const month = MONTH_NAMES[dateObj.getMonth()];
         const isToday = day === todayDate;
         const apts = dayAppointments[day] ?? [];
-        const dayBlocks = blocks.flatMap(block => { const segment = commitmentSegment(block, day); return segment ? [{ block, segment }] : []; });
-        const timeGroups = Object.values(apts.reduce<Record<string, AppointmentResponse[]>>((groups, apt) => {
-          const time = apt.startAt ? String(new Date(apt.startAt).getTime()) : apt.id ?? "unknown";
-          (groups[time] ??= []).push(apt);
-          return groups;
-        }, {})).sort((a, b) => new Date(a[0].startAt ?? 0).getTime() - new Date(b[0].startAt ?? 0).getTime());
+        const dayBlocks = commitmentEvents(blocks, day);
+        const timeGroups = weeklyGroups([...apts.map(appointmentEvent), ...dayBlocks]);
 
         return (
           <div key={day} className={cn("min-w-0 border-b border-r border-[var(--border)]", isToday && "bg-[var(--brand-wash)]/40")}>
@@ -1310,75 +1380,84 @@ function WeekGrid({
               <span className="text-[10px] uppercase">{month}</span>
             </button>
             <div className="flex flex-col gap-1.5 p-1.5">
-              {dayBlocks.map(({ block, segment }) => (
-                <button
-                  key={block.id}
-                  type="button"
-                  data-commitment-id={block.id}
-                  onClick={() => onBlockClick(block)}
-                  className="min-w-0 rounded-md border border-dashed border-[var(--border-strong)] bg-[var(--bg)] p-1.5 text-left text-xs leading-tight focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
-                  title={`${commitmentTitle(block)} · ${doctorMap[block.doctorId]?.name ?? block.doctorName}`}
-                >
-                  <div className="truncate font-semibold tabular-nums text-[var(--ink)]">{segment.allDay ? "Dia inteiro" : `${formatMinutes(segment.startMinute)}–${formatMinutes(segment.endMinute)}`}</div>
-                  <div className="truncate text-[var(--muted)]">{commitmentTitle(block)} · {doctorMap[block.doctorId]?.name ?? block.doctorName}</div>
-                </button>
-              ))}
               {apts.length === 0 && dayBlocks.length === 0 && !isLoading && (
                 <p className="text-[11px] text-[var(--muted)] text-center py-2">—</p>
               )}
-              {timeGroups.map(group => (
-                <div key={group[0].startAt ?? group[0].id} className="grid min-w-0 gap-1.5" style={{ gridTemplateColumns: `repeat(${group.length}, minmax(0, 1fr))` }}>
-                  {group.map((apt) => {
-                    const patient = patientMap[apt.patientId ?? ""];
-                    return (
-                      <div
-                        key={apt.id}
-                        data-appointment-id={apt.id}
-                        style={appointmentColorStyle(apt.status)}
-                        className="week-appointment min-w-0 rounded-md border border-l-[3px] p-1.5 text-xs leading-tight"
-                      >
-                        <div className="truncate font-semibold tabular-nums text-[var(--ink)]">
-                          {formatTime(apt.startAt ?? "")}
-                        </div>
-                        <div title={patient?.name ?? apt.patientName} className="truncate text-[var(--ink)]">
-                          {patient?.name ?? apt.patientName ?? "—"}
-                        </div>
-                        <div title={doctorMap[apt.doctorId ?? ""]?.name} className="truncate text-[var(--muted)]">
-                          {doctorMap[apt.doctorId ?? ""]?.name ?? "Medico nao informado"}
-                        </div>
-                        <div className="flex min-w-0 flex-wrap items-center gap-1">
-                          <AppointmentStatus status={apt.status} />
-                          {apt.source && apt.source !== "Internal" && (
-                            <span className="min-w-0 text-[9px] font-semibold text-[var(--brand)] [overflow-wrap:anywhere]">{apt.source}</span>
-                          )}
-                        </div>
-                        <AppointmentNotes notes={apt.notes} className="agenda-notes-preview" />
-                          <div className="mt-1 flex flex-wrap gap-2">
-                            <button
-                              aria-label={`Editar consulta de ${patient?.name ?? apt.patientName ?? "paciente"}`}
-                              className="min-h-11 min-w-0 max-w-full truncate text-left text-[var(--brand)] underline"
-                              onClick={() => onEdit(apt)}
-                              type="button"
-                            >
-                              Editar
-                            </button>
-                            {apt.status === "Scheduled" ? (
+              {timeGroups.map(group => {
+                const { lanes, placements } = weeklyPlacements(group);
+                return (
+                  <div key={group[0].kind === "appointment" ? `appointment-${group[0].appointment.id ?? group[0].start}` : `commitment-${group[0].block.id}`} className="grid min-w-0 gap-1.5" style={{ gridTemplateColumns: `repeat(${lanes}, minmax(0, 1fr))` }}>
+                    {placements.map(({ event, style }) => {
+                      if (event.kind === "commitment") {
+                        const { block, segment } = event;
+                        return (
+                          <button
+                            key={block.id}
+                            type="button"
+                            data-commitment-id={block.id}
+                            onClick={() => onBlockClick(block)}
+                            className="flex min-w-0 flex-col items-stretch rounded-md border border-dashed border-[var(--border-strong)] bg-[var(--bg)] p-1 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
+                            title={`${commitmentTitle(block)} · ${doctorMap[block.doctorId]?.name ?? block.doctorName}`}
+                            style={{ ...style, fontSize: "12px", lineHeight: "14px" }}
+                          >
+                            <div className="font-semibold tabular-nums text-[var(--ink)]">{segment.allDay ? "Dia inteiro" : <><span className="inline-block">{formatMinutes(segment.startMinute)}–</span><wbr /><span className="inline-block">{formatMinutes(segment.endMinute)}</span></>}</div>
+                            <div className="line-clamp-4 [overflow-wrap:anywhere] text-[var(--ink)]">{commitmentTitle(block)}</div>
+                            <div className="truncate text-[var(--muted)]">{doctorMap[block.doctorId]?.name ?? block.doctorName}</div>
+                          </button>
+                        );
+                      }
+                      const apt = event.appointment;
+                      const patient = patientMap[apt.patientId ?? ""];
+                      return (
+                        <div
+                          key={apt.id}
+                          data-appointment-id={apt.id}
+                          style={{ ...appointmentColorStyle(apt.status), ...style }}
+                          className="week-appointment min-w-0 rounded-md border border-l-[3px] p-1.5 text-xs leading-tight"
+                        >
+                          <div className="truncate font-semibold tabular-nums text-[var(--ink)]">
+                            {formatTime(apt.startAt ?? "")}
+                          </div>
+                          <div title={patient?.name ?? apt.patientName} className="truncate text-[var(--ink)]">
+                            {patient?.name ?? apt.patientName ?? "—"}
+                          </div>
+                          <div title={doctorMap[apt.doctorId ?? ""]?.name} className="truncate text-[var(--muted)]">
+                            {doctorMap[apt.doctorId ?? ""]?.name ?? "Medico nao informado"}
+                          </div>
+                          <div className="flex min-w-0 flex-wrap items-center gap-1">
+                            <AppointmentStatus status={apt.status} />
+                            {apt.source && apt.source !== "Internal" && (
+                              <span className="min-w-0 text-[9px] font-semibold text-[var(--brand)] [overflow-wrap:anywhere]">{apt.source}</span>
+                            )}
+                          </div>
+                          <AppointmentNotes notes={apt.notes} className="agenda-notes-preview" />
+                            <div className="mt-1 flex flex-wrap gap-2">
                               <button
-                                aria-label={`Confirmar consulta de ${patient?.name ?? apt.patientName ?? "paciente"}`}
+                                aria-label={`Editar consulta de ${patient?.name ?? apt.patientName ?? "paciente"}`}
                                 className="min-h-11 min-w-0 max-w-full truncate text-left text-[var(--brand)] underline"
-                                disabled={processingAppointmentId === apt.id}
-                                onClick={() => onConfirm(apt)}
+                                onClick={() => onEdit(apt)}
                                 type="button"
                               >
-                                Confirmar
+                                Editar
                               </button>
-                            ) : null}
-                          </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              ))}
+                              {apt.status === "Scheduled" ? (
+                                <button
+                                  aria-label={`Confirmar consulta de ${patient?.name ?? apt.patientName ?? "paciente"}`}
+                                  className="min-h-11 min-w-0 max-w-full truncate text-left text-[var(--brand)] underline"
+                                  disabled={processingAppointmentId === apt.id}
+                                  onClick={() => onConfirm(apt)}
+                                  type="button"
+                                >
+                                  Confirmar
+                                </button>
+                              ) : null}
+                            </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                );
+              })}
             </div>
           </div>
         );

@@ -101,6 +101,69 @@ describe("AppointmentBoard commitments", () => {
     expect(document.querySelectorAll('[data-commitment-id="block-2"]')).toHaveLength(1);
   });
 
+  it.each(["day", "week"] as const)("keeps overlapping appointments and commitments independently selectable in the %s view", async (appointmentViewMode) => {
+    renderBoard({
+      appointmentViewMode,
+      appointmentDateFrom: "2026-05-04",
+      appointmentDateTo: "2026-05-10",
+      doctors: [doctor, { ...doctor, id: "doctor-2", name: "Dr. Outro" }],
+      scheduleBlocks: [meeting],
+      appointments: [
+        { id: "partial", doctorId: "doctor-1", patientName: "Paciente parcial", startAt: local("2026-05-07T09:30:00"), endAt: local("2026-05-07T10:30:00"), status: "Scheduled" },
+        { id: "adjacent", doctorId: "doctor-1", patientName: "Paciente adjacente", startAt: local("2026-05-07T12:00:00"), endAt: local("2026-05-07T12:30:00"), status: "Scheduled" },
+        { id: "different", doctorId: "doctor-2", patientName: "Outro médico", startAt: local("2026-05-07T11:00:00"), endAt: local("2026-05-07T11:30:00"), status: "Scheduled" },
+      ],
+    });
+
+    const block = document.querySelector<HTMLElement>('[data-commitment-id="block-1"]')!;
+    const partial = document.querySelector<HTMLElement>('[data-appointment-id="partial"]')!;
+    const adjacent = document.querySelector<HTMLElement>('[data-appointment-id="adjacent"]')!;
+    const different = document.querySelector<HTMLElement>('[data-appointment-id="different"]')!;
+    if (appointmentViewMode === "day") {
+      expect(partial.parentElement).toBe(block.parentElement);
+      expect(partial.style.width).toBe("calc(50% - 6px)");
+      expect(block.style.width).toBe("calc(50% - 6px)");
+      expect(partial.style.left).not.toBe(block.style.left);
+      expect(adjacent.style.width).toBe("calc(100% - 6px)");
+      expect(different.style.width).toBe("calc(100% - 6px)");
+      expect(different.parentElement).not.toBe(block.parentElement);
+      fireEvent.click(partial);
+    } else {
+      expect(partial.parentElement).toBe(block.parentElement);
+      expect(block.parentElement!.style.gridTemplateColumns).toBe("repeat(2, minmax(0, 1fr))");
+      expect(partial.style.gridColumn).not.toBe(block.style.gridColumn);
+      expect(adjacent.parentElement).not.toBe(block.parentElement);
+      expect(different.parentElement).not.toBe(block.parentElement);
+      fireEvent.click(within(partial).getByRole("button", { name: "Editar consulta de Paciente parcial" }));
+    }
+    const appointmentDialog = await dialogTitled("Editar consulta");
+    fireEvent.click(appointmentDialog.getByRole("button", { name: "Fechar", hidden: true }));
+    fireEvent.click(block);
+    const commitmentDialog = await dialogTitled("Compromisso");
+    expect(commitmentDialog.getByText("Cirurgia")).toBeVisible();
+  });
+
+  it("reuses weekly columns for consecutive appointments during an all-day commitment", () => {
+    renderBoard({
+      appointmentViewMode: "week",
+      appointmentDateFrom: "2026-05-04",
+      appointmentDateTo: "2026-05-10",
+      scheduleBlocks: [congress],
+      appointments: [
+        { id: "morning", doctorId: "doctor-1", startAt: local("2026-05-07T09:00:00"), endAt: local("2026-05-07T10:00:00") },
+        { id: "afternoon", doctorId: "doctor-1", startAt: local("2026-05-07T14:00:00"), endAt: local("2026-05-07T15:00:00") },
+      ],
+    });
+    const block = document.querySelector<HTMLElement>('[data-commitment-id="block-2"]')!;
+    const morning = document.querySelector<HTMLElement>('[data-appointment-id="morning"]')!;
+    const afternoon = document.querySelector<HTMLElement>('[data-appointment-id="afternoon"]')!;
+    expect(block.parentElement!.style.gridTemplateColumns).toBe("repeat(2, minmax(0, 1fr))");
+    expect(morning.parentElement).toBe(block.parentElement);
+    expect(afternoon.parentElement).toBe(block.parentElement);
+    expect(morning.style.gridColumn).toBe(afternoon.style.gridColumn);
+    expect(morning.style.gridRow).not.toBe(afternoon.style.gridRow);
+  });
+
   it("counts commitments per day in the month view", () => {
     renderBoard({ appointmentViewMode: "month", scheduleBlocks: [meeting, congress] });
 
@@ -126,12 +189,12 @@ describe("AppointmentBoard commitments", () => {
     fireEvent.click(screen.getByRole("button", { name: "Novo compromisso" }));
     const dialog = await dialogTitled("Novo compromisso");
     expect(dialog.getByLabelText("Médico")).toHaveValue("doctor-1");
-    fireEvent.change(dialog.getByLabelText("Tipo de fechamento"), { target: { value: "week" } }); // never "already past"
+    fireEvent.change(dialog.getByLabelText("Período do compromisso"), { target: { value: "week" } }); // never "already past"
     fireEvent.change(dialog.getByLabelText("Compromisso ou motivo (opcional)"), { target: { value: "Reunião" } });
     fireEvent.click(dialog.getByRole("button", { name: "Salvar compromisso", hidden: true }));
 
     await waitFor(() => expect(scheduleBlockCreate).toHaveBeenCalledTimes(1));
     expect(scheduleBlockCreate.mock.calls[0][0]).toMatchObject({ doctorId: "doctor-1", reason: "Reunião" });
-    expect(await screen.findByText(/3 consulta\(s\) já marcada\(s\)/)).toBeVisible();
+    expect(await screen.findByText(/As 3 consultas nesse período continuam agendadas./)).toBeVisible();
   });
 });

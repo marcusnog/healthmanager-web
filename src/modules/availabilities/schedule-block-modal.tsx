@@ -110,7 +110,7 @@ export function ScheduleBlockModal({
       end = zonedToUtc(addDays(last, 1), "00:00", timeZone);
     }
     if (end.getTime() <= Date.now()) return "Esse período já passou.";
-    if ((end.getTime() - start.getTime()) / 86_400_000 > MAX_DAYS) return `O fechamento pode ter no máximo ${MAX_DAYS} dias.`;
+    if ((end.getTime() - start.getTime()) / 86_400_000 > MAX_DAYS) return `O compromisso pode ter no máximo ${MAX_DAYS} dias.`;
     return { startAt: start.toISOString(), endAt: end.toISOString() };
   }
 
@@ -137,12 +137,12 @@ export function ScheduleBlockModal({
       <form onSubmit={submit} className="flex flex-col gap-4">
         {lockDoctor ? (
           <p className="text-sm text-[var(--muted)]">
-            {doctorName}. Vale para qualquer compromisso, não só consultas. Consultas já marcadas no período não são canceladas; novos agendamentos ficam bloqueados.
+            {doctorName}. Registre o compromisso do médico. Consultas já marcadas continuam ativas e novos agendamentos podem coexistir no período.
           </p>
         ) : (
           <>
             <p className="text-sm text-[var(--muted)]">
-              Vale para qualquer compromisso, não só consultas. Consultas já marcadas no período não são canceladas; novos agendamentos ficam bloqueados.
+              Registre o compromisso do médico. Consultas já marcadas continuam ativas e novos agendamentos podem coexistir no período.
             </p>
             <div>
               <label className="label" htmlFor="block-doctor">Médico</label>
@@ -155,7 +155,7 @@ export function ScheduleBlockModal({
         )}
 
         <div>
-          <label className="label" htmlFor="block-mode">Tipo de fechamento</label>
+          <label className="label" htmlFor="block-mode">Período do compromisso</label>
           <select id="block-mode" className="input-field" value={mode} onChange={(e) => setMode(e.target.value as Mode)}>
             {(Object.keys(MODE_LABELS) as Mode[]).map((key) => <option key={key} value={key}>{MODE_LABELS[key]}</option>)}
           </select>
@@ -195,7 +195,7 @@ export function ScheduleBlockModal({
           <div>
             <label className="label" htmlFor="block-date">Semana que contém o dia</label>
             <input id="block-date" className="input-field" type="date" min={today} value={date} onChange={(e) => setDate(e.target.value)} />
-            <p className="mt-2 text-sm text-[var(--muted)]">Fecha de segunda {formatDateBr(week.first)} a domingo {formatDateBr(week.last)}.</p>
+            <p className="mt-2 text-sm text-[var(--muted)]">De segunda {formatDateBr(week.first)} a domingo {formatDateBr(week.last)}.</p>
           </div>
         ) : null}
 

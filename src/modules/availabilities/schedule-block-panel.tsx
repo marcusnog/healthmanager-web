@@ -24,10 +24,10 @@ export function ScheduleBlockPanel({ doctorId, doctorName }: { doctorId: string 
   const deleteMut = useMutation({
     mutationFn: (id: string) => scheduleBlockDelete(id),
     onSuccess: async () => {
-      setFeedback({ tone: "info", text: "Agenda reaberta para o período." });
+      setFeedback({ tone: "info", text: "Compromisso removido." });
       await queryClient.invalidateQueries({ queryKey: ["schedule-blocks"] });
     },
-    onError: (error) => setFeedback({ tone: "warning", text: errorDetail(error, "Não foi possível reabrir a agenda agora.") }),
+    onError: (error) => setFeedback({ tone: "warning", text: errorDetail(error, "Não foi possível remover o compromisso agora.") }),
   });
 
   const blocks = blocksQuery.data?.items ?? [];
@@ -36,12 +36,12 @@ export function ScheduleBlockPanel({ doctorId, doctorName }: { doctorId: string 
     <section className="panel rounded-lg p-5 md:p-6">
       <div className="section-heading">
         <div>
-          <h3 className="text-base font-semibold text-[var(--ink)]">Fechamento de agenda</h3>
+          <h3 className="text-base font-semibold text-[var(--ink)]">Compromissos da agenda</h3>
           <p className="mt-1 text-sm text-[var(--muted)]">
-            {doctorId ? `Períodos em que ${doctorName ?? "o médico"} não recebe agendamentos` : "Selecione um médico acima para ver e criar fechamentos."}
+            {doctorId ? `Períodos em que ${doctorName ?? "o médico"} tem compromissos registrados` : "Selecione um médico acima para ver e criar compromissos."}
           </p>
         </div>
-        {doctorId ? <button className="btn btn-primary btn-sm" onClick={() => { setFeedback(null); setIsOpen(true); }} type="button">Fechar agenda</button> : null}
+        {doctorId ? <button className="btn btn-primary btn-sm" onClick={() => { setFeedback(null); setIsOpen(true); }} type="button">Novo compromisso</button> : null}
       </div>
 
       {feedback ? (
@@ -52,9 +52,9 @@ export function ScheduleBlockPanel({ doctorId, doctorName }: { doctorId: string 
 
       {doctorId ? (
         blocksQuery.isLoading ? (
-          <div className="skeleton mt-5 h-12 w-full rounded-lg" aria-busy aria-label="Carregando fechamentos" />
+          <div className="skeleton mt-5 h-12 w-full rounded-lg" aria-busy aria-label="Carregando compromissos" />
         ) : blocks.length === 0 ? (
-          <p className="mt-5 text-sm text-[var(--muted)]">Nenhum fechamento futuro. A agenda segue aberta para agendamentos.</p>
+          <p className="mt-5 text-sm text-[var(--muted)]">Nenhum compromisso futuro.</p>
         ) : (
           <ul className="mt-5 divide-y divide-[var(--border)] rounded-lg border border-[var(--border)]">
             {blocks.map((block) => (
@@ -64,7 +64,7 @@ export function ScheduleBlockPanel({ doctorId, doctorName }: { doctorId: string 
                   {block.reason ? <p className="mt-0.5 truncate text-xs text-[var(--muted)]">{block.reason}</p> : null}
                 </div>
                 <button className="btn btn-ghost btn-sm" disabled={deleteMut.isPending} onClick={() => { setFeedback(null); deleteMut.mutate(block.id); }} type="button">
-                  Reabrir
+                  Remover
                 </button>
               </li>
             ))}
@@ -74,8 +74,8 @@ export function ScheduleBlockPanel({ doctorId, doctorName }: { doctorId: string 
 
       {isOpen && doctorId ? (
         <ScheduleBlockModal
-          title="Fechar agenda"
-          submitLabel="Fechar agenda"
+          title="Novo compromisso"
+          submitLabel="Salvar compromisso"
           doctors={[{ id: doctorId, name: doctorName ?? "Médico" }]}
           doctorId={doctorId}
           lockDoctor
@@ -84,8 +84,8 @@ export function ScheduleBlockPanel({ doctorId, doctorName }: { doctorId: string 
           onCreated={(created) => {
             const conflicts = created.conflictingAppointments ?? 0;
             setFeedback(conflicts > 0
-              ? { tone: "warning", text: `Agenda fechada. ${conflicts} consulta(s) já marcada(s) nesse período continuam ativas: remarque ou cancele na Agenda.` }
-              : { tone: "info", text: "Agenda fechada para o período informado." });
+              ? { tone: "info", text: `Compromisso salvo. ${conflicts === 1 ? "A consulta nesse período continua agendada." : `As ${conflicts} consultas nesse período continuam agendadas.`}` }
+              : { tone: "info", text: "Compromisso salvo. É possível marcar consultas no mesmo período." });
             setIsOpen(false);
           }}
         />

@@ -73,7 +73,7 @@ export function CommitmentDetailModal({
           <dd className="mt-0.5 text-[var(--ink)]">{block.reason || "Sem descrição"}</dd>
         </div>
       </dl>
-      <p className="mt-4 text-xs text-[var(--muted)]">Enquanto o compromisso existir, novos agendamentos desse médico no período ficam bloqueados.</p>
+      <p className="mt-4 text-xs text-[var(--muted)]">Consultas podem ser marcadas ou remarcadas nesse período. O médico decide como lidar com a sobreposição.</p>
       {error ? <p className="field-error mt-3" role="alert">{error}</p> : null}
       <div className="mt-5 flex justify-end gap-2">
         <button className="btn btn-ghost" onClick={onClose} type="button">Fechar</button>

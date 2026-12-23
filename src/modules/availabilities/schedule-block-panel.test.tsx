@@ -34,7 +34,7 @@ describe("ScheduleBlockPanel", () => {
   it("asks for a doctor before offering to close the agenda", () => {
     renderWithProviders(<ScheduleBlockPanel doctorId={undefined} />);
     expect(screen.getByText(/Selecione um médico acima/)).toBeVisible();
-    expect(screen.queryByRole("button", { name: "Fechar agenda" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Novo compromisso" })).toBeNull();
   });
 
   it("lists upcoming closures and reopens one", async () => {
@@ -47,20 +47,20 @@ describe("ScheduleBlockPanel", () => {
 
     expect(await screen.findByText("10/12/2026 · 08:00–12:00")).toBeVisible();
     expect(screen.getByText("Cirurgia")).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "Reabrir" }));
+    fireEvent.click(screen.getByRole("button", { name: "Remover" }));
 
     await waitFor(() => expect(scheduleBlockDelete).toHaveBeenCalledWith("b1"));
-    expect(await screen.findByText("Agenda reaberta para o período.")).toBeVisible();
+    expect(await screen.findByText("Compromisso removido.")).toBeVisible();
   });
 
   it("closes a whole week using clinic time zone bounds and warns about existing appointments", async () => {
     vi.mocked(scheduleBlockCreate).mockResolvedValue({ id: "b2", doctorId, doctorName: "Dr. A", startAt: "", endAt: "", conflictingAppointments: 2 });
     renderWithProviders(<ScheduleBlockPanel doctorId={doctorId} doctorName="Dr. A" />);
 
-    fireEvent.click(await screen.findByRole("button", { name: "Fechar agenda" }));
-    fireEvent.change(screen.getByLabelText("Tipo de fechamento"), { target: { value: "week" } });
+    fireEvent.click(await screen.findByRole("button", { name: "Novo compromisso" }));
+    fireEvent.change(screen.getByLabelText("Período do compromisso"), { target: { value: "week" } });
     fireEvent.change(screen.getByLabelText("Compromisso ou motivo (opcional)"), { target: { value: "  Congresso  " } });
-    fireEvent.click(screen.getAllByRole("button", { name: "Fechar agenda" }).at(-1)!);
+    fireEvent.click(screen.getByRole("button", { name: "Salvar compromisso" }));
 
     await waitFor(() => expect(scheduleBlockCreate).toHaveBeenCalledTimes(1));
     const { first, last } = weekBounds(todayInZone(TZ));
@@ -72,16 +72,16 @@ describe("ScheduleBlockPanel", () => {
       reason: "Congresso",
     });
     expect(Math.abs(new Date(vi.mocked(scheduleBlockCreate).mock.calls[0][0].endAt).getTime() - nextMonday.getTime())).toBeLessThanOrEqual(3_600_000);
-    expect(await screen.findByText(/2 consulta\(s\) já marcada\(s\)/)).toBeVisible();
+    expect(await screen.findByText(/As 2 consultas nesse período continuam agendadas./)).toBeVisible();
   });
 
   it("validates the hour range before calling the API", async () => {
     renderWithProviders(<ScheduleBlockPanel doctorId={doctorId} doctorName="Dr. A" />);
 
-    fireEvent.click(await screen.findByRole("button", { name: "Fechar agenda" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Novo compromisso" }));
     fireEvent.change(screen.getByLabelText("Das"), { target: { value: "14:00" } });
     fireEvent.change(screen.getByLabelText("Até"), { target: { value: "09:00" } });
-    fireEvent.click(screen.getAllByRole("button", { name: "Fechar agenda" }).at(-1)!);
+    fireEvent.click(screen.getByRole("button", { name: "Salvar compromisso" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("O horário final deve ser depois do inicial.");
     expect(scheduleBlockCreate).not.toHaveBeenCalled();
@@ -91,9 +91,9 @@ describe("ScheduleBlockPanel", () => {
     vi.mocked(scheduleBlockCreate).mockRejectedValue(new Error(JSON.stringify({ detail: "Medicos so podem gerenciar o fechamento da propria agenda." })));
     renderWithProviders(<ScheduleBlockPanel doctorId={doctorId} doctorName="Dr. A" />);
 
-    fireEvent.click(await screen.findByRole("button", { name: "Fechar agenda" }));
-    fireEvent.change(screen.getByLabelText("Tipo de fechamento"), { target: { value: "week" } }); // never "already past"
-    fireEvent.click(screen.getAllByRole("button", { name: "Fechar agenda" }).at(-1)!);
+    fireEvent.click(await screen.findByRole("button", { name: "Novo compromisso" }));
+    fireEvent.change(screen.getByLabelText("Período do compromisso"), { target: { value: "week" } }); // never "already past"
+    fireEvent.click(screen.getByRole("button", { name: "Salvar compromisso" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Medicos so podem gerenciar o fechamento da propria agenda.");
   });
