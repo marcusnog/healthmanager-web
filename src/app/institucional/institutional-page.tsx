@@ -8,8 +8,9 @@ import { Icon, type IconName } from "./institutional-icons";
 import { ClinicDemo } from "./clinic-demo";
 import catalog from "./plan-catalog.json";
 
-import { subscriptionAvailability } from "@/services/subscriptions-api";
+import { subscriptionAvailability, type SubscriptionAvailability } from "@/services/subscriptions-api";
 import { SubscriptionSignupDialog } from "./subscription-signup-dialog";
+import { daysLabel } from "@/lib/trial-offer";
 
 import { SubscriptionResendForm } from "./subscription-resend-form";
 import { Brand } from "./institutional-brand";
@@ -31,12 +32,20 @@ const features: { title: string; description: string; icon: IconName }[] = [
   { title: "Prontuário eletrônico", description: "Consulte o histórico clínico e mantenha as informações do paciente junto ao atendimento.", icon: "record" },
 ];
 
-const questions = [
-  ["Posso usar o HealthManager em um consultório individual?", "Sim. O sistema atende desde consultórios individuais até clínicas com vários profissionais. Os planos ilustram diferentes necessidades de gestão."],
-  ["Qual é a diferença entre o plano mensal e o anual?", `Na tabela ilustrativa, a opção anual tem ${catalog.annualDiscountPercent}% de desconto sobre o valor mensal e apresenta o total correspondente aos 12 meses.`],
+// Os valores só são chamados de ilustrativos quando se sabe que não há cobrança real.
+const questions = (illustrative: boolean) => [
+  ["Posso usar o HealthManager em um consultório individual?", `Sim. O sistema atende desde consultórios individuais até clínicas com vários profissionais. Os planos ${illustrative ? "ilustram" : "atendem"} diferentes necessidades de gestão.`],
+  ["Qual é a diferença entre o plano mensal e o anual?", illustrative
+    ? `Na tabela ilustrativa, a opção anual tem ${catalog.annualDiscountPercent}% de desconto sobre o valor mensal e apresenta o total correspondente aos 12 meses.`
+    : `A opção anual tem ${catalog.annualDiscountPercent}% de desconto sobre o valor mensal e apresenta o total correspondente aos 12 meses.`],
   ["Existe acesso para diferentes membros da equipe?", "Sim. O HealthManager oferece perfis e permissões para administradores, recepção e profissionais de saúde."],
   ["Como posso experimentar o sistema?", "Use a demonstração interativa desta página para conhecer exemplos de agenda, atendimento e financeiro com dados fictícios."],
-] as const;
+];
+
+const trialQuestion = (days: number, live: boolean) => [
+  "Como funciona o teste gratuito?",
+  `Na primeira contratação, você usa o plano por ${daysLabel(days)} sem pagar. O cartão é cadastrado no início e a primeira cobrança ocorre ao fim do teste. Se cancelar antes, nada é cobrado.${live ? "" : " Neste ambiente de teste da Stripe, não há cobrança real."}`,
+];
 
 type Plan = (typeof plans)[number];
 const links = [["Início", "inicio"], ["Recursos", "recursos"], ["Planos", "planos"], ["Dúvidas", "duvidas"]] as const;
@@ -56,7 +65,8 @@ export function InstitutionalPage() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [selectedPlan, setSelectedPlan] = useState<Plan | null>(null);
   const [demoVersion, setDemoVersion] = useState(0);
-  const [signupEnabled, setSignupEnabled] = useState(false);
+  // undefined: ainda consultando; null: sem resposta.
+  const [availability, setAvailability] = useState<SubscriptionAvailability | null>();
   const [signupPlan, setSignupPlan] = useState<Plan | null>(null);
   const returnStatus = useSyncExternalStore(subscribeToLocation, subscriptionReturnStatus, () => null);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -65,14 +75,20 @@ export function InstitutionalPage() {
   const priceFor = (plan: Plan) => annual ? plan.annualCents / 1200 : plan.monthlyCents / 100;
 
   const billingCycle = annual ? "annual" : "monthly";
+  const mode = availability?.registrationByEmail ? availability.mode : undefined;
+  const signupEnabled = mode !== undefined && availability?.enabled === true;
+  const salesPaused = mode !== undefined && !signupEnabled;
+  const live = availability?.mode === "live";
+  const trialDays = signupEnabled ? availability?.trialDays ?? 0 : 0;
+  const illustrative = availability !== undefined && !live;
 
   useEffect(() => {
     let mounted = true;
     const controller = new AbortController();
     const timeout = window.setTimeout(() => controller.abort(), 5_000);
     const request = window.location.protocol === "file:" ? Promise.resolve(null) : subscriptionAvailability(controller.signal);
-    void request.then(value => { if (mounted && value?.enabled && value.registrationByEmail) setSignupEnabled(true); })
-      .catch(() => { /* Keep only the demo when the sandbox cannot be reached. */ })
+    void request.then(value => { if (mounted) setAvailability(value); })
+      .catch(() => { if (mounted) setAvailability(null); /* Keep only the demo when billing cannot be reached. */ })
       .finally(() => { window.clearTimeout(timeout); });
     return () => { mounted = false; controller.abort(); window.clearTimeout(timeout); };
   }, []);
@@ -132,7 +148,8 @@ export function InstitutionalPage() {
     </header>
 
     <main>
-      {returnStatus === "sucesso" && signupEnabled && (<section className={styles.subscriptionReturn} aria-label="Próxima etapa da assinatura"><div className={styles.subscriptionNotice} role="status"><div><strong>Verifique seu e-mail para concluir o cadastro</strong><p>A liberação depende da confirmação do pagamento. Se elegível, você poderá receber um convite por e-mail com validade de 24 horas. Confira a caixa de entrada e o spam.</p></div><Link href="/" className={styles.secondary}>Já concluiu? Entrar <Icon name="arrow" size={17}/></Link></div><SubscriptionResendForm compact/></section>)}
+      {returnStatus === "sucesso" && mode && (<section className={styles.subscriptionReturn} aria-label="Próxima etapa da assinatura"><div className={styles.subscriptionNotice} role="status"><div><strong>Verifique seu e-mail para concluir o cadastro</strong><p>Recebida a confirmação da Stripe, enviaremos o convite para cadastrar a clínica. Ele vale por 24 horas. Confira a caixa de entrada e o spam.</p></div><Link href="/" className={styles.secondary}>Já concluiu? Entrar <Icon name="arrow" size={17}/></Link></div><SubscriptionResendForm compact/></section>)}
+      {returnStatus === "cancelada" && salesPaused && <div className={styles.subscriptionNotice} role="status"><div><strong>Checkout cancelado</strong><p>Novas contratações estão pausadas. Não é possível retomar o pagamento agora.</p></div></div>}
       {returnStatus === "cancelada" && signupEnabled && <div className={styles.subscriptionNotice} role="status"><div><strong>Checkout cancelado</strong><p>Para retomar, use o mesmo e-mail, plano e ciclo. Se não for possível reabrir o checkout, finalize a janela da Stripe já aberta ou aguarde a expiração da sessão anterior.</p></div><a href="#planos" className={styles.secondary}>Retomar assinatura <Icon name="arrow" size={17}/></a></div>}
       <section className={styles.hero} aria-labelledby="hero-title">
         <div className={styles.heroCopy}>
@@ -153,7 +170,8 @@ export function InstitutionalPage() {
       <section id="planos" className={styles.plans} aria-labelledby="plans-title">
         <div className={styles.container}>
           <div className={styles.sectionHeading}><h2 id="plans-title">Planos para cada fase da sua clínica</h2><p>Escolha os recursos que fazem sentido para a sua rotina.</p></div>
-          {signupEnabled && <p className={styles.planRecovery}>Já assinou e precisa concluir o cadastro? <Link href="/institucional/cadastro">Recuperar convite de cadastro <Icon name="arrow" size={16}/></Link></p>}
+          {salesPaused && <p className={styles.salesPaused} role="status">Novas contratações estão pausadas.</p>}
+          {mode && <p className={styles.planRecovery}>Já assinou e precisa concluir o cadastro? <Link href="/institucional/cadastro">Recuperar convite de cadastro <Icon name="arrow" size={16}/></Link></p>}
           <fieldset className={styles.billing}><legend className={styles.srOnly}>Periodicidade de cobrança</legend>
             <button type="button" aria-pressed={!annual} className={!annual ? styles.billingActive : ""} onClick={() => setAnnual(false)}>Mensal</button>
             <button type="button" aria-pressed={annual} className={annual ? styles.billingActive : ""} onClick={() => setAnnual(true)}>Anual <span>-{catalog.annualDiscountPercent}%</span></button>
@@ -166,14 +184,19 @@ export function InstitutionalPage() {
               <div className={styles.price} aria-live="polite"><strong>{currency(priceFor(plan))}</strong><span>/mês</span></div>
               <p className={styles.billingDetail}>{annual ? `${currency(plan.annualCents / 100)} a cada 12 meses` : "Cobrança mensal"}</p>
               <button type="button" className={plan.recommended && !signupEnabled ? styles.primary : styles.secondary} onClick={() => openDemo(plan)}>Conhecer {plan.name} <Icon name="arrow" size={18}/></button>
-              {signupEnabled && <button className={styles.signupButton} type="button" onClick={() => setSignupPlan(plan)}>Assinar {plan.name} <Icon name="arrow" size={17}/></button>}
+              {trialDays > 0 && <p className={styles.trialOffer}><strong>{daysLabel(trialDays)} grátis.</strong> Depois, {annual ? `${currency(plan.annualCents / 100)} por ano` : `${currency(plan.monthlyCents / 100)} por mês`}.</p>}
+              {signupEnabled && <button className={styles.signupButton} type="button" onClick={() => setSignupPlan(plan)}>{trialDays > 0 ? `Testar ${plan.name} por ${daysLabel(trialDays)}` : `Assinar ${plan.name}`} <Icon name="arrow" size={17}/></button>}
 
               <div className={styles.planDivider}/>
               <ul>{plan.features.map(feature => <li key={feature}><Icon name="check" size={17}/>{feature}</li>)}</ul>
             </article>)}
           </div>
-          <p className={styles.pricingNote}>Planos e valores ilustrativos, sujeitos a definição comercial.</p>
-          {signupEnabled && <p className={styles.testCheckoutNote}>Ambiente de teste da Stripe. Não há cobrança real. Após a confirmação, você receberá um convite para cadastrar a clínica.</p>}
+          {illustrative && <p className={styles.pricingNote}>Planos e valores ilustrativos, sujeitos a definição comercial.</p>}
+          {signupEnabled && <p className={styles.testCheckoutNote}>{trialDays > 0 ? (live
+            ? `Teste gratuito para a primeira contratação. O cartão é obrigatório e a cobrança é automática ao fim dos ${daysLabel(trialDays)}, renovada até o cancelamento.`
+            : "Ambiente de teste da Stripe. Não há cobrança real. O teste gratuito vale para a primeira contratação.") : live
+            ? "Cobrança real no cartão, renovada automaticamente até o cancelamento. Após a confirmação, você receberá um convite para cadastrar a clínica."
+            : "Ambiente de teste da Stripe. Não há cobrança real. Após a confirmação, você receberá um convite para cadastrar a clínica."}</p>}
 
         </div>
       </section>
@@ -186,7 +209,7 @@ export function InstitutionalPage() {
 
       <section id="duvidas" className={styles.faq} aria-labelledby="faq-title"><div className={styles.container}>
         <div className={styles.faqIntro}><h2 id="faq-title">Perguntas frequentes</h2><p>Conheça melhor o HealthManager.</p></div>
-        <div className={styles.questions}>{questions.map(([question, answer]) => <details key={question} className={styles.question}><summary>{question}<span className={styles.faqPlus}><Icon name="plus"/></span><span className={styles.faqMinus}><Icon name="minus"/></span></summary><p>{answer}</p></details>)}</div>
+        <div className={styles.questions}>{[...questions(illustrative), ...(trialDays > 0 ? [trialQuestion(trialDays, live)] : [])].map(([question, answer]) => <details key={question} className={styles.question}><summary>{question}<span className={styles.faqPlus}><Icon name="plus"/></span><span className={styles.faqMinus}><Icon name="minus"/></span></summary><p>{answer}</p></details>)}</div>
       </div></section>
     </main>
     <footer className={styles.footer}><div className={styles.container}><Brand/><p>Gestão para clínicas e consultórios.</p><Link href="/">Entrar no sistema <Icon name="external" size={16}/></Link></div></footer>
@@ -201,12 +224,12 @@ export function InstitutionalPage() {
 
     <dialog ref={dialog} className={styles.dialog} aria-labelledby="demo-title" onClose={() => { if (window.location.hash === "#demo") window.history.replaceState(null, "", window.location.pathname + window.location.search); }} onClick={event => { if (event.target === dialog.current) dialog.current?.close(); }}>
       <div className={styles.dialogInner}>
-        <div className={styles.dialogHeading}><div><h2 id="demo-title">{selectedPlan ? `Conheça o plano ${selectedPlan.name}` : "Conheça o HealthManager"}</h2><p>{selectedPlan ? `${currency(priceFor(selectedPlan))}/mês · ${annual ? `${currency(selectedPlan.annualCents / 100)} por ano` : "Pagamento mensal"} · Valor ilustrativo` : "Veja exemplos de como a plataforma funciona."}</p></div><button type="button" aria-label="Fechar demonstração" onClick={() => dialog.current?.close()}><Icon name="close" size={24}/></button></div>
+        <div className={styles.dialogHeading}><div><h2 id="demo-title">{selectedPlan ? `Conheça o plano ${selectedPlan.name}` : "Conheça o HealthManager"}</h2><p>{selectedPlan ? `${currency(priceFor(selectedPlan))}/mês · ${annual ? `${currency(selectedPlan.annualCents / 100)} por ano` : "Pagamento mensal"}${illustrative ? " · Valor ilustrativo" : ""}` : "Veja exemplos de como a plataforma funciona."}</p></div><button type="button" aria-label="Fechar demonstração" onClick={() => dialog.current?.close()}><Icon name="close" size={24}/></button></div>
         {selectedPlan && <p className={styles.dialogPlanFeatures}>{selectedPlan.features.join(" · ")}</p>}
         <ClinicDemo key={demoVersion} />
       </div>
     </dialog>
-    {signupPlan && signupEnabled && <SubscriptionSignupDialog plan={signupPlan.id} planName={signupPlan.name} cycle={billingCycle} priceLabel={annual ? `${currency(signupPlan.annualCents / 100)} por ano` : `${currency(signupPlan.monthlyCents / 100)}/mês`} onClose={() => setSignupPlan(null)}/>}
+    {signupPlan && signupEnabled && <SubscriptionSignupDialog mode={mode} offerTrialDays={trialDays} amountCents={annual ? signupPlan.annualCents : signupPlan.monthlyCents} plan={signupPlan.id} planName={signupPlan.name} cycle={billingCycle} priceLabel={annual ? `${currency(signupPlan.annualCents / 100)} por ano` : `${currency(signupPlan.monthlyCents / 100)}/mês`} onClose={() => setSignupPlan(null)}/>}
 
   </div>;
 }

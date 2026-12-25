@@ -17,7 +17,7 @@ async function mockSubscriptionApi(page: Page) {
     const path = new URL(request.url()).pathname.replace(/^\/backend/, "");
     const method = request.method();
     if (method === "GET" && path === "/subscriptions/availability") {
-      await route.fulfill({ status: 200, json: { enabled: true, registrationByEmail: true } });
+      await route.fulfill({ status: 200, json: { enabled: true, registrationByEmail: true, mode: "test" } });
     } else if (method === "POST" && path === "/subscriptions/resend") {
       resends.push(request.postDataJSON());
       await route.fulfill({ status: 202 });
@@ -88,7 +88,7 @@ for (const layout of [
       await modal.getByLabel("E-mail do administrador").fill(firstEmail);
       await modal.getByRole("button", { name: /Continuar para pagamento/ }).click();
       await expect(page).toHaveURL(checkout);
-      expect(signups).toEqual([{ plan: "profissional", cycle: "annual", adminEmail: firstEmail, attemptId: expect.any(String) }]);
+      expect(signups).toEqual([{ plan: "profissional", cycle: "annual", adminEmail: firstEmail, attemptId: expect.any(String), expectedAmountCents: 191040, expectedTrialDays: 0 }]);
       await page.goto("/institucional?assinatura=sucesso");
       await expect(page.getByText("Verifique seu e-mail para concluir o cadastro")).toBeVisible();
       await expectNoHorizontalOverflow(page);

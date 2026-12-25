@@ -161,7 +161,7 @@ export class DefaultService {
         });
     }
     /**
-     * Staff access for the authenticated clinic. Expired local trials receive 403 subscription_required on protected CRM requests. Authentication remains available.
+     * Staff access for the authenticated clinic. Expired local trials receive 403 subscription_required on protected CRM requests. With subscription billing enabled, canceled, unpaid, incomplete_expired or paused Stripe links are also reported as blocked, with trialEndsAt and trialReminderDays null; blocked true with trialEndsAt null means a subscription restriction. Authentication remains available.
      * @returns ClinicAccessResponse Current access, never cached
      * @throws ApiError
      */

@@ -13,6 +13,9 @@ for (const closeWith of ["button", "Escape"] as const) {
     const entry = { id: "entry-1", appointmentId: "appointment-1", kind: "Document", title: "Receita registrada", content: "Orientações salvas", createdAt: "2026-10-22T12:00:00Z" };
     await page.route("**/backend/**", async route => {
       const path = new URL(route.request().url()).pathname.replace("/backend", "");
+      if (path === "/auth/clinic-access") {
+        return route.fulfill({ json: { blocked: false, checkedAt: new Date().toISOString(), trialEndsAt: null } });
+      }
       const data = path === "/patients" ? { items: [{ id: "patient-1", name: "Paciente teste" }], total: 1 }
         : path.endsWith("/clinical-records") ? [record] : path.endsWith("/clinical-record") ? record
         : path.includes("clinical-history") || path.includes("clinical-entries") ? { items: [entry], total: 1 }

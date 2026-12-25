@@ -10,5 +10,9 @@ export type ClinicAccessResponse = {
      * Days remaining during a local trial reminder window (7, 3 or 1). Null outside these windows.
      */
     trialReminderDays?: number | null;
+    /**
+     * True only for a blocked clinic Admin while the subscription sandbox is enabled.
+     */
+    canManageSubscription: boolean;
 };
 

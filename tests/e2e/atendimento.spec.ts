@@ -13,6 +13,9 @@ for (const width of [1280, 390]) {
     const messages = [{ id: "inbound", phone: "5511999998888", message: "Olá, preciso reagendar minha consulta.", status: "Delivered", direction: "Inbound", createdAt: now }];
     await page.route("**/backend/**", async route => {
       const path = new URL(route.request().url()).pathname.replace("/backend", "");
+      if (path === "/auth/clinic-access") {
+        return route.fulfill({ json: { blocked: false, checkedAt: new Date().toISOString(), trialEndsAt: null } });
+      }
       if (path.endsWith("/messages") && route.request().method() === "POST") {
         const body = route.request().postDataJSON();
         expect(body.clientRequestId).toMatch(/^[0-9a-f-]{36}$/);

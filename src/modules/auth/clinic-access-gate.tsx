@@ -42,10 +42,15 @@ async function checkAccess() {
   }
   const days = state.trialReminderDays;
   const reminder = end !== null && (days === 1 || days === 3 || days === 7) ? { days, end } : null;
-  return { blocked: state.blocked || (end !== null && end <= checked), checked, end, reminder };
+  const canManage = state.canManageSubscription === true;
+  return { blocked: state.blocked || (end !== null && end <= checked), checked, end, reminder, canManage };
 }
 
-export function ClinicAccessGate({ children, onLogout }: { children: ReactNode; onLogout: () => void }) {
+export function ClinicAccessGate({ children, onLogout, subscriptionPanel }: {
+  children: ReactNode;
+  onLogout: () => void;
+  subscriptionPanel?: ReactNode;
+}) {
   const client = useQueryClient();
   const { data, isError, isFetching, refetch } = useQuery({
     queryKey: accessKey,
@@ -78,7 +83,8 @@ export function ClinicAccessGate({ children, onLogout }: { children: ReactNode; 
   useEffect(() => {
     if (data?.blocked || isError) {
       clearEvidenceSearch();
-      client.removeQueries({ predicate: q => q.queryKey[0] !== accessKey[0] });
+      // O painel de assinatura já pode estar montado dentro do bloqueio.
+      client.removeQueries({ predicate: q => q.queryKey[0] !== accessKey[0] && q.queryKey[0] !== "clinic-subscription" });
       client.getMutationCache().clear();
     }
   }, [client, data?.blocked, isError]);
@@ -87,7 +93,30 @@ export function ClinicAccessGate({ children, onLogout }: { children: ReactNode; 
     return <TrialReminderContext.Provider value={data.reminder}>{children}</TrialReminderContext.Provider>;
   }
   const checking = !data && !isError;
-  const title = checking ? "Verificando acesso…" : isError ? "Não foi possível verificar o acesso" : "O período de teste terminou";
+  // Bloqueio sem data de teste vem da assinatura cancelada ou não paga.
+  const suspended = !isError && data?.blocked === true && data.end === null;
+  const title = checking ? "Verificando acesso…" : isError ? "Não foi possível verificar o acesso"
+    : !suspended ? "O período de teste terminou"
+    : subscriptionPanel ? "Acesso suspenso pela assinatura da clínica" : "Acesso suspenso";
+
+  if (!isError && subscriptionPanel && (suspended || data?.canManage)) {
+    return <main className={styles.shell}>
+      <section className={styles.suspended} aria-labelledby="access-title">
+        <h1 id="access-title">{title}</h1>
+        {data?.end != null && <div>
+          <p>Fim do teste em {formatEnd.format(data.end)} (horário de São Paulo)</p>
+          <p>O acesso da equipe ao painel está bloqueado. A reativação depende de uma assinatura ativa; confira abaixo a situação e as opções disponíveis.</p>
+        </div>}
+        {subscriptionPanel}
+        <div className={styles.actions}>
+          <button className="btn btn-ghost" disabled={isFetching} onClick={() => void refetch()} type="button">
+            {isFetching ? "Verificando…" : "Verificar acesso"}
+          </button>
+          <button className="btn btn-ghost" type="button" onClick={onLogout}>Encerrar sessão</button>
+        </div>
+      </section>
+    </main>;
+  }
 
   return <main className={styles.shell}>
     <section className={styles.card} aria-labelledby="access-title">
@@ -97,7 +126,9 @@ export function ClinicAccessGate({ children, onLogout }: { children: ReactNode; 
         {isError ? <p role="alert">Confira sua conexão e tente novamente para abrir o painel.</p> :
           <>
             {data?.end != null && <p className={styles.date}>Fim do teste em {formatEnd.format(data.end)} (horário de São Paulo)</p>}
-            <p>O acesso da equipe ao painel está bloqueado. Entre em contato com a administração da plataforma para reativar o acesso da clínica.</p>
+            <p>{suspended
+              ? "Acesso suspenso pela assinatura da clínica. Fale com o administrador da clínica."
+              : "O acesso da equipe ao painel está bloqueado. Entre em contato com a administração da plataforma para reativar o acesso da clínica."}</p>
           </>}
         <button className="btn btn-primary w-full" disabled={isFetching} onClick={() => void refetch()} type="button">
           {isFetching ? "Verificando…" : isError ? "Tentar novamente" : "Verificar acesso"}

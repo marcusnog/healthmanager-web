@@ -11,6 +11,9 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 
     await page.route("**/backend/**", async route => {
       const url = new URL(route.request().url());
       const path = url.pathname.replace("/backend", "");
+      if (path === "/auth/clinic-access") {
+        return route.fulfill({ json: { blocked: false, checkedAt: new Date().toISOString(), trialEndsAt: null } });
+      }
       const items = path === "/patients"
         ? url.searchParams.get("search") === "Ana" ? [{ id: "patient-remote", name: "Ana Nova", cpf: "52998224725" }] : [{ id: "patient-1", name: "Marina Souza" }]
         : path === "/doctors" ? [{ id: "doctor-1", name: "Dra. Luciana Costa" }]

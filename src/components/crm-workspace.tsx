@@ -335,11 +335,23 @@ export function CrmWorkspace() {
   }
   const workspace = <AuthorizedWorkspace session={session} handleLogout={handleLogout} />;
   if (session.role === "PlatformAdmin") return workspace;
-  return <ClinicAccessGate onLogout={handleLogout}>{workspace}</ClinicAccessGate>;
+  const clinicId = readAuthSession()?.clinicId;
+  return <ClinicAccessGate onLogout={handleLogout}
+    subscriptionPanel={session.role === "Admin" ? <ClinicSubscriptionPanel key={clinicId} clinicId={clinicId} /> : undefined}>
+    {workspace}
+  </ClinicAccessGate>;
 }
 
 function AuthorizedWorkspace({ session, handleLogout }: { session: SessionState; handleLogout: () => void }) {
-  const [activeSection, setActiveSection] = useState<Section>(session.role === "PlatformAdmin" ? "platform-subscriptions" : "dashboard");
+  const [activeSection, setActiveSection] = useState<Section>(() => {
+    if (session.role === "PlatformAdmin") return "platform-subscriptions";
+    // Retorno do portal de cobrança.
+    return session.role === "Admin" && window.location.hash === "#assinatura" ? "clinic-subscription" : "dashboard";
+  });
+  useEffect(() => {
+    if (window.location.hash !== "#assinatura") return;
+    window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
+  }, []);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
   const [patientSearch, setPatientSearch] = useState("");

@@ -108,7 +108,7 @@ for (const viewport of [
     await expect(dialog.getByText("c***@e***")).toBeVisible();
     await expect(dialog.getByText("Início da inscrição", { exact: true })).toBeVisible();
     await expect(dialog.getByText("20/12/2026, 11:15", { exact: true })).toBeVisible();
-    await expect(dialog.getByText("Pagamento registrado", { exact: true })).toBeVisible();
+    await expect(dialog.getByText("Contratação confirmada", { exact: true })).toBeVisible();
     await expect(dialog.getByText("20/12/2026, 12:30", { exact: true })).toBeVisible();
     await expect(dialog.getByText("Último envio bem-sucedido", { exact: true })).toBeVisible();
     await expect(dialog.getByText("20/12/2026, 12:40", { exact: true })).toBeVisible();
