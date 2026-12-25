@@ -189,7 +189,7 @@ export function InstitutionalPage() {
         <div className={styles.questions}>{questions.map(([question, answer]) => <details key={question} className={styles.question}><summary>{question}<span className={styles.faqPlus}><Icon name="plus"/></span><span className={styles.faqMinus}><Icon name="minus"/></span></summary><p>{answer}</p></details>)}</div>
       </div></section>
     </main>
-    <footer className={styles.footer}><div className={styles.container}><Brand/><p>Gestão para clínicas e consultórios.</p><Link href="/">Entrar no sistema <Icon name="external" size={16}/></Link></div></footer>
+    <footer className={styles.footer}><div className={styles.container}><Brand/><p>Gestão para clínicas e consultórios.</p><Link href="/privacidade" className={styles.footerLink}>Política de Privacidade</Link><Link href="/">Entrar no sistema <Icon name="external" size={16}/></Link></div></footer>
 
     <dialog ref={videoDialog} className={styles.videoDialog} aria-labelledby="video-title" aria-describedby="video-summary" onClose={stopVideo} onClick={event => { if (event.target === videoDialog.current) videoDialog.current?.close(); }}>
       <div className={styles.videoInner}>
