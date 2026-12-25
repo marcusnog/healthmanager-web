@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { InstitutionalPage } from "./institutional-page";
+import { commercial } from "@/config/commercial";
 import { navigateToStripe } from "@/services/subscriptions-api";
 
 vi.mock("@/services/subscriptions-api", async importOriginal => ({
@@ -12,6 +13,7 @@ const mockFetch = vi.fn();
 const jsonResponse = (data: unknown, status = 200) => ({ ok: status < 400, status, json: async () => data });
 
 beforeEach(() => {
+  commercial.whatsappNumber = "";
   mockFetch.mockReset().mockResolvedValue(jsonResponse({ enabled: false }));
   vi.stubGlobal("fetch", mockFetch);
   vi.mocked(navigateToStripe).mockReset();
@@ -137,7 +139,7 @@ describe("página institucional", () => {
 
   it("alterna exemplos locais na demonstração", () => {
     render(<InstitutionalPage />);
-    fireEvent.click(screen.getByRole("button", { name: "Demo interativa" }));
+    fireEvent.click(screen.getByRole("button", { name: "Iniciar demonstração" }));
     const dialog = screen.getByRole("dialog");
     expect(within(dialog).getByRole("heading", { name: "Consultas de hoje" })).toBeInTheDocument();
     fireEvent.click(within(dialog).getByRole("button", { name: /^Atendimento/ }));
@@ -148,7 +150,7 @@ describe("página institucional", () => {
 
   it("agenda, confirma via atendimento, registra evolução, recebe e reinicia sem duplicar valores", () => {
     render(<InstitutionalPage />);
-    fireEvent.click(screen.getByRole("button", { name: "Demo interativa" }));
+    fireEvent.click(screen.getByRole("button", { name: "Iniciar demonstração" }));
     const demo = within(screen.getByRole("dialog"));
     fireEvent.click(demo.getByRole("button", { name: "Nova consulta" }));
     fireEvent.change(demo.getByLabelText("Horário livre"), { target: { value: "09:30" } });
@@ -184,5 +186,54 @@ describe("página institucional", () => {
     const mobileNav = screen.getByRole("navigation", { name: "Navegação móvel" });
     fireEvent.click(within(mobileNav).getByRole("link", { name: "Planos", hidden: true }));
     expect(screen.queryByRole("navigation", { name: "Navegação móvel" })).not.toBeInTheDocument();
+  });
+
+  it("não mostra contato nem resposta que dependa dele sem um número configurado", () => {
+    render(<InstitutionalPage />);
+    expect(document.querySelector('a[href*="wa.me"]')).toBeNull();
+    expect(screen.queryByText("Como trago os dados do meu sistema atual?")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Conhecer Profissional" })).toBeInTheDocument();
+  });
+
+  it("leva o plano e o ciclo escolhidos para a mensagem do WhatsApp", async () => {
+    commercial.whatsappNumber = "5511900000000";
+    render(<InstitutionalPage />);
+    fireEvent.click(screen.getByRole("button", { name: "Anual -20%" }));
+    const link = screen.getByRole("link", { name: /^Contratar o Profissional/ });
+    const url = new URL(link.getAttribute("href")!);
+    expect(url.origin + url.pathname).toBe("https://wa.me/5511900000000");
+    expect(url.searchParams.get("text")).toBe("Olá! Conheci o HealthManager e gostaria de saber mais sobre o plano Profissional (anual) para minha clínica.");
+    expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    expect(screen.getByText("Como trago os dados do meu sistema atual?")).toBeInTheDocument();
+  });
+
+  it("troca o contato pela assinatura quando a contratação on-line está ativa", async () => {
+    commercial.whatsappNumber = "5511900000000";
+    mockFetch.mockResolvedValueOnce(jsonResponse({ enabled: true, registrationByEmail: true }));
+    render(<InstitutionalPage />);
+    expect(await screen.findByRole("button", { name: "Assinar Profissional" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /^Contratar o/ })).not.toBeInTheDocument();
+  });
+
+  it("fecha a demonstração ao seguir para os planos", () => {
+    render(<InstitutionalPage />);
+    fireEvent.click(screen.getByRole("button", { name: "Iniciar demonstração" }));
+    const dialog = screen.getByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("link", { name: "Ver planos" }));
+    expect(dialog).not.toHaveAttribute("open");
+  });
+
+  it("aponta todos os links internos para seções que existem", () => {
+    const { container } = render(<InstitutionalPage />);
+    const anchors = [...container.querySelectorAll<HTMLAnchorElement>('a[href^="#"]')].map(link => link.getAttribute("href")!.slice(1));
+    expect(anchors.length).toBeGreaterThan(5);
+    for (const id of anchors) expect(container.querySelector(`[id="${id}"]`), id).not.toBeNull();
+  });
+
+  it("mantém um único título principal e a comparação coerente com os planos", () => {
+    render(<InstitutionalPage />);
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    const row = screen.getByRole("row", { name: /^Atendimento via WhatsApp/ });
+    expect(within(row).getAllByRole("cell").map(cell => cell.textContent)).toEqual(["Não", "Sim", "Sim"]);
   });
 });

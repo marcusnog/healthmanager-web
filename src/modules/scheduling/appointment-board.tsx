@@ -45,6 +45,10 @@ const paymentSchema = z.object({
 type FormValues = z.infer<typeof schema>;
 type FormInput = z.input<typeof schema>;
 
+function formatDay(isoDate: string) {
+  return isoDate.split("-").reverse().join("/");
+}
+
 function shiftDate(value: string, amount: number) {
   const d = new Date(value);
   d.setDate(d.getDate() + amount);
@@ -69,12 +73,12 @@ const STATUS_FILTERS = [
   { key: "Scheduled" as const, label: "Agendado" },
   { key: "Confirmed" as const, label: "Confirmado" },
   { key: "InProgress" as const, label: "Em atendimento" },
-  { key: "Completed" as const, label: "Concluido" },
+  { key: "Completed" as const, label: "Concluído" },
   { key: "Cancelled" as const, label: "Cancelado" },
   { key: "NoShow" as const, label: "Faltou" },
 ];
 
-const WEEKDAY_NAMES = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sab"];
+const WEEKDAY_NAMES = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 const MONTH_NAMES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
 
 function appointmentStatusLabel(status?: string) {
@@ -604,7 +608,7 @@ export function AppointmentBoard({
               <button className="btn btn-ghost btn-sm shrink-0" onClick={() => setIsPatientFormOpen(true)} type="button">Cadastrar paciente</button>
               </div>
             </Field>
-            <Field error={errors.doctorId?.message} label="Medico">
+            <Field error={errors.doctorId?.message} label="Médico">
               <select className="input-field" {...register("doctorId")}>
                 <option value="">Selecione</option>
                 {doctors.map((doctor) => (
@@ -783,8 +787,8 @@ export function AppointmentBoard({
             <p className="mt-1 text-sm text-[var(--muted)]">
               {total} consulta{total === 1 ? "" : "s"}
               {appointmentViewMode !== "day" && appointmentDateFrom && appointmentDateTo
-                ? ` de ${appointmentDateFrom} a ${appointmentDateTo}`
-                : ` para ${appointmentDate}`}
+                ? ` de ${formatDay(appointmentDateFrom)} a ${formatDay(appointmentDateTo)}`
+                : ` para ${formatDay(appointmentDate)}`}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -829,7 +833,7 @@ export function AppointmentBoard({
                   value={appointmentViewMode === "day" ? appointmentDate : appointmentDateFrom ?? appointmentDate}
                 />
               </Field>
-              <Field className="min-w-0 flex-1" label="Medico">
+              <Field className="min-w-0 flex-1" label="Médico">
                 <select
                   className="input-field"
                   onChange={(event) => onDoctorChange(event.target.value || undefined)}
@@ -851,7 +855,7 @@ export function AppointmentBoard({
                 onClick={() => onAppointmentDateChange(appointmentViewMode === "month" ? shiftMonth(appointmentDate, -1) : shiftDate(appointmentDate, appointmentViewMode === "week" ? -7 : -1))}
                 type="button"
               >
-                {appointmentViewMode === "week" ? "Semana anterior" : appointmentViewMode === "month" ? "Mes anterior" : "Dia anterior"}
+                {appointmentViewMode === "week" ? "Semana anterior" : appointmentViewMode === "month" ? "Mês anterior" : "Dia anterior"}
               </button>
               <button
                 className="btn btn-ghost btn-sm"
@@ -866,7 +870,7 @@ export function AppointmentBoard({
                 onClick={() => onAppointmentDateChange(appointmentViewMode === "month" ? shiftMonth(appointmentDate, 1) : shiftDate(appointmentDate, appointmentViewMode === "week" ? 7 : 1))}
                 type="button"
               >
-                {appointmentViewMode === "week" ? "Proxima semana" : appointmentViewMode === "month" ? "Proximo mes" : "Proximo dia"}
+                {appointmentViewMode === "week" ? "Próxima semana" : appointmentViewMode === "month" ? "Próximo mês" : "Próximo dia"}
               </button>
               {onAppointmentViewModeChange && (
                 <div className="ml-2 flex rounded-md border border-[var(--border)] overflow-hidden">
@@ -889,7 +893,7 @@ export function AppointmentBoard({
                     onClick={() => onAppointmentViewModeChange("month")}
                     type="button"
                   >
-                    Mes
+                    Mês
                   </button>
                 </div>
               )}
@@ -1033,10 +1037,10 @@ export function AppointmentBoard({
             onClick={() => onPageChange(page - 1)}
             type="button"
           >
-            Pagina anterior
+            Página anterior
           </button>
           <span className="text-sm font-medium text-[var(--muted)]">
-            Pagina {page} de {totalPages}
+            Página {page} de {totalPages}
           </span>
           <button
             className="btn btn-ghost btn-sm"
@@ -1044,7 +1048,7 @@ export function AppointmentBoard({
             onClick={() => onPageChange(page + 1)}
             type="button"
           >
-            Proxima pagina
+            Próxima página
           </button>
         </div>
       </section>
@@ -1219,7 +1223,7 @@ function AppointmentEditForm({
 
   return (
     <form className="grid gap-4 md:grid-cols-2" onSubmit={onSubmit}>
-      <Field error={errors.doctorId?.message} label="Medico">
+      <Field error={errors.doctorId?.message} label="Médico">
         <select className="input-field" {...register("doctorId")}>
           {doctors.map((doctor) => (
             <option key={doctor.id} value={doctor.id}>
@@ -1422,7 +1426,7 @@ function WeekGrid({
                             {patient?.name ?? apt.patientName ?? "—"}
                           </div>
                           <div title={doctorMap[apt.doctorId ?? ""]?.name} className="truncate text-[var(--muted)]">
-                            {doctorMap[apt.doctorId ?? ""]?.name ?? "Medico nao informado"}
+                            {doctorMap[apt.doctorId ?? ""]?.name ?? "Médico não informado"}
                           </div>
                           <div className="flex min-w-0 flex-wrap items-center gap-1">
                             <AppointmentStatus status={apt.status} />

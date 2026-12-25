@@ -756,7 +756,7 @@ export function FinancialOverview({
                     <th>Metodo</th>
                     <th>Banco</th>
                     <th>Data</th>
-                    {canManageReceivables ? <th>Acoes</th> : null}
+                    {canManageReceivables ? <th>Ações</th> : null}
                   </tr>
                 </thead>
                 <tbody>
@@ -933,7 +933,7 @@ export function FinancialOverview({
                     <th>Vencimento</th>
                     <th>Status</th>
                     <th className="numeric">%</th>
-                    <th>Acoes</th>
+                    <th>Ações</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -997,7 +997,7 @@ export function FinancialOverview({
           <div className="toolbar-inline mt-5 justify-between">
             <button className="btn btn-ghost btn-sm" disabled={page <= 1} onClick={() => onPageChange(page - 1)} type="button">Pagina anterior</button>
             <span className="text-sm font-medium text-[var(--muted)]">Pagina {page} de {totalPages}</span>
-            <button className="btn btn-ghost btn-sm" disabled={page >= totalPages} onClick={() => onPageChange(page + 1)} type="button">Proxima pagina</button>
+            <button className="btn btn-ghost btn-sm" disabled={page >= totalPages} onClick={() => onPageChange(page + 1)} type="button">Próxima página</button>
           </div>
         </section>
       ) : null}
@@ -1071,7 +1071,7 @@ export function FinancialOverview({
                     <th>Metodo</th>
                     <th>Data</th>
                     <th>Status</th>
-                    <th>Acoes</th>
+                    <th>Ações</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1103,7 +1103,7 @@ export function FinancialOverview({
           <div className="toolbar-inline mt-5 justify-between">
             <button className="btn btn-ghost btn-sm" disabled={expensePage <= 1} onClick={() => onExpensePageChange(expensePage - 1)} type="button">Pagina anterior</button>
             <span className="text-sm font-medium text-[var(--muted)]">Pagina {expensePage} de {expenseTotalPages}</span>
-            <button className="btn btn-ghost btn-sm" disabled={expensePage >= expenseTotalPages} onClick={() => onExpensePageChange(expensePage + 1)} type="button">Proxima pagina</button>
+            <button className="btn btn-ghost btn-sm" disabled={expensePage >= expenseTotalPages} onClick={() => onExpensePageChange(expensePage + 1)} type="button">Próxima página</button>
           </div>
         </section>
       ) : null}
@@ -1147,7 +1147,7 @@ export function FinancialOverview({
                     <th>Metodo</th>
                     <th>Banco</th>
                     <th>Data</th>
-                    {canManageReceivables ? <th>Acoes</th> : null}
+                    {canManageReceivables ? <th>Ações</th> : null}
                   </tr>
                 </thead>
                 <tbody>
@@ -1250,7 +1250,7 @@ export function FinancialOverview({
                     <th>Status</th>
                     <th>Chave</th>
                     <th>Confirmado em</th>
-                    <th>Acoes</th>
+                    <th>Ações</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1297,7 +1297,7 @@ export function FinancialOverview({
             <span className="text-sm font-medium text-[var(--muted)]">
               Pagina {paymentIntentPage} de {Math.max(1, Math.ceil(paymentIntentTotal / 20))}
             </span>
-            <button className="btn btn-ghost btn-sm" disabled={paymentIntentPage >= Math.max(1, Math.ceil(paymentIntentTotal / 20))} onClick={() => onPaymentIntentPageChange(paymentIntentPage + 1)} type="button">Proxima pagina</button>
+            <button className="btn btn-ghost btn-sm" disabled={paymentIntentPage >= Math.max(1, Math.ceil(paymentIntentTotal / 20))} onClick={() => onPaymentIntentPageChange(paymentIntentPage + 1)} type="button">Próxima página</button>
           </div>
         </section>
       ) : null}

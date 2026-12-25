@@ -141,7 +141,7 @@
   .appointmentRow { grid-template-columns:1fr auto; gap:8px; padding:11px; }
   .appointmentRow > :nth-child(3) { grid-column:1/-1; justify-self:stretch; justify-content:center; text-align:center; }
   .guide { align-items:flex-start; flex-wrap:wrap; }
-  .guide > div { flex:1; }
+  .guide > div { flex:1 1 calc(100% - 47px); }
   .guide .textButton { margin-left:47px; padding:0; min-height:26px; }
   .split { grid-template-columns:1fr; }
   .directoryItem { padding:10px; }
