@@ -205,7 +205,7 @@ function SubscriptionDetails({ subscription, checkedAt }: {
         </>}
     </div>}
     {pastDue && <div className={styles.notice} role="status">
-      <strong>Não conseguimos confirmar o pagamento. Atualize o cartão em Gerenciar assinatura.</strong>
+      <strong>Não conseguimos confirmar o pagamento. Abra Gerenciar assinatura para pagar ou confirmar a fatura.</strong>
     </div>}
     {scheduledCancellation && <div className={styles.notice} role="status">
       <strong>Cancelamento programado para o fim do período.</strong>

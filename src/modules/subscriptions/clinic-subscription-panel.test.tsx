@@ -581,10 +581,10 @@ describe("teste gratuito com cartão", () => {
     expect(screen.queryByText(/será cobrado/)).toBeNull();
   });
 
-  it("pede a atualização do cartão em past_due", async () => {
+  it("orienta a pagar ou confirmar a fatura em past_due", async () => {
     subscriptionCurrent.mockResolvedValue({ ...card, status: "past_due", stripeTrial: undefined });
     show();
-    expect(await screen.findByText("Não conseguimos confirmar o pagamento. Atualize o cartão em Gerenciar assinatura.")).toBeVisible();
+    expect(await screen.findByText("Não conseguimos confirmar o pagamento. Abra Gerenciar assinatura para pagar ou confirmar a fatura.")).toBeVisible();
   });
 
   it("mostra zero hoje e a data, com total de 12 meses no anual, e envia os dias exibidos", async () => {
