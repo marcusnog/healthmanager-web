@@ -236,6 +236,10 @@ describe("página institucional", () => {
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
     const row = screen.getByRole("row", { name: /^Atendimento via WhatsApp/ });
     expect(within(row).getAllByRole("cell").map(cell => cell.textContent)).toEqual(["Não", "Sim", "Sim"]);
+    const payouts = screen.getByRole("row", { name: /^Repasses e comissões/ });
+    expect(within(payouts).getAllByRole("cell").map(cell => cell.textContent)).toEqual(["Não", "Sim", "Sim"]);
+    const plansRegion = within(screen.getByRole("region", { name: "Planos para cada fase da sua clínica" }));
+    expect(within(plansRegion.getByText("Repasses e comissões").closest("article")!).getByRole("heading", { name: "Profissional" })).toBeInTheDocument();
     const professionals = screen.getByRole("row", { name: /^Profissionais/ });
     expect(within(professionals).getAllByRole("cell").map(cell => cell.textContent)).toEqual(["1", "Até 3", "Até 10"]);
   });
