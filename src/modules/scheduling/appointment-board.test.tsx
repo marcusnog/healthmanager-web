@@ -346,7 +346,7 @@ describe("AppointmentBoard", () => {
       target: { value: "2026-05-08" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Dia anterior" }));
-    fireEvent.click(screen.getByRole("button", { name: "Proximo dia" }));
+    fireEvent.click(screen.getByRole("button", { name: "Próximo dia" }));
 
     expect(baseProps.onAppointmentDateChange).toHaveBeenCalledWith("2026-05-08");
     expect(baseProps.onAppointmentDateChange).toHaveBeenCalledWith("2026-05-06");

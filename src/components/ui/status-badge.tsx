@@ -32,7 +32,7 @@ const LABELS: Record<StatusVariant, string> = {
   scheduled:  "Agendado",
   pending:    "Pendente",
   cancelled:  "Cancelado",
-  completed:  "Concluido",
+  completed:  "Concluído",
   noshow:     "Faltou",
   inprogress: "Em atendimento",
   paid:       "Pago",

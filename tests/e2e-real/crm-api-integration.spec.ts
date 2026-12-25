@@ -72,7 +72,7 @@ test.describe("CRM workspace against the real API", () => {
       .locator("form")
       .filter({ has: page.getByRole("button", { name: "Salvar consulta" }) });
     await appointmentForm.getByLabel("Paciente").selectOption({ label: patientName });
-    await appointmentForm.getByLabel("Medico").selectOption({ index: 1 });
+    await appointmentForm.getByLabel("Médico").selectOption({ index: 1 });
     await appointmentForm.getByLabel("Inicio").fill("2026-05-07T16:00");
     await appointmentForm.getByLabel("Duracao (min)").fill("30");
     await appointmentForm.getByLabel("Tipo").fill("Consulta de retorno");
@@ -131,7 +131,7 @@ test.describe("CRM workspace against the real API", () => {
     await expect(page.getByText(patientNames[0])).not.toBeVisible();
 
     await searchInput.fill("");
-    await page.getByRole("button", { name: "Proxima pagina" }).click();
+    await page.getByRole("button", { name: "Próxima página" }).click();
 
     await expect(page.getByText(patientNames[2])).toBeVisible();
     await expect(page.getByText("Pagina 2 de 2")).toBeVisible();

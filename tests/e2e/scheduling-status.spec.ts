@@ -70,7 +70,7 @@ for (const width of [1280, 768, 390]) {
       await expect(page.getByLabel("Observacoes")).toHaveValue(notes);
       await page.getByRole("button", { name: "Cancelar", exact: true }).click();
     }
-    await page.getByRole("button", { name: "Mes", exact: true }).click();
+    await page.getByRole("button", { name: "Mês", exact: true }).click();
     const month = page.getByLabel("Agenda mensal");
     await expect(month.getByText(notes)).toBeVisible();
     expect(await month.evaluate(element => element.scrollWidth <= element.clientWidth + 1 && element.scrollHeight <= element.clientHeight + 1)).toBe(true);
