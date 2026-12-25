@@ -1,6 +1,7 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { InstitutionalPage } from "./institutional-page";
+import { commercial } from "@/config/commercial";
 import { navigateToStripe } from "@/services/subscriptions-api";
 
 vi.mock("@/services/subscriptions-api", async importOriginal => ({
@@ -12,6 +13,7 @@ const mockFetch = vi.fn();
 const jsonResponse = (data: unknown, status = 200) => ({ ok: status < 400, status, json: async () => data });
 
 beforeEach(() => {
+  commercial.whatsappNumber = "";
   mockFetch.mockReset().mockResolvedValue(jsonResponse({ enabled: false }));
   vi.stubGlobal("fetch", mockFetch);
   vi.mocked(navigateToStripe).mockReset();
@@ -138,7 +140,7 @@ describe("página institucional", () => {
 
   it("alterna exemplos locais na demonstração", () => {
     render(<InstitutionalPage />);
-    fireEvent.click(screen.getByRole("button", { name: "Demo interativa" }));
+    fireEvent.click(screen.getByRole("button", { name: "Iniciar demonstração" }));
     const dialog = screen.getByRole("dialog");
     expect(within(dialog).getByRole("heading", { name: "Consultas de hoje" })).toBeInTheDocument();
     fireEvent.click(within(dialog).getByRole("button", { name: /^Atendimento/ }));
@@ -149,7 +151,7 @@ describe("página institucional", () => {
 
   it("agenda, confirma via atendimento, registra evolução, recebe e reinicia sem duplicar valores", () => {
     render(<InstitutionalPage />);
-    fireEvent.click(screen.getByRole("button", { name: "Demo interativa" }));
+    fireEvent.click(screen.getByRole("button", { name: "Iniciar demonstração" }));
     const demo = within(screen.getByRole("dialog"));
     fireEvent.click(demo.getByRole("button", { name: "Nova consulta" }));
     fireEvent.change(demo.getByLabelText("Horário livre"), { target: { value: "09:30" } });
@@ -186,18 +188,71 @@ describe("página institucional", () => {
     fireEvent.click(within(mobileNav).getByRole("link", { name: "Planos", hidden: true }));
     expect(screen.queryByRole("navigation", { name: "Navegação móvel" })).not.toBeInTheDocument();
   });
+
+  it("não mostra contato nem resposta que dependa dele sem um número configurado", () => {
+    render(<InstitutionalPage />);
+    expect(document.querySelector('a[href*="wa.me"]')).toBeNull();
+    expect(screen.queryByText("Como trago os dados do meu sistema atual?")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Conhecer Profissional" })).toBeInTheDocument();
+  });
+
+  it("leva o plano e o ciclo escolhidos para a mensagem do WhatsApp", async () => {
+    commercial.whatsappNumber = "5511900000000";
+    render(<InstitutionalPage />);
+    fireEvent.click(screen.getByRole("button", { name: "Anual -20%" }));
+    const link = screen.getByRole("link", { name: /^Contratar o Profissional/ });
+    const url = new URL(link.getAttribute("href")!);
+    expect(url.origin + url.pathname).toBe("https://wa.me/5511900000000");
+    expect(url.searchParams.get("text")).toBe("Olá! Conheci o HealthManager e gostaria de saber mais sobre o plano Profissional (anual) para minha clínica.");
+    expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    expect(screen.getByText("Como trago os dados do meu sistema atual?")).toBeInTheDocument();
+  });
+
+  it("troca o contato pela assinatura quando a contratação on-line está ativa", async () => {
+    commercial.whatsappNumber = "5511900000000";
+    mockFetch.mockResolvedValueOnce(available("test"));
+    render(<InstitutionalPage />);
+    expect(await screen.findByRole("button", { name: "Assinar Profissional" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /^Contratar o/ })).not.toBeInTheDocument();
+  });
+
+  it("fecha a demonstração ao seguir para os planos", () => {
+    render(<InstitutionalPage />);
+    fireEvent.click(screen.getByRole("button", { name: "Iniciar demonstração" }));
+    const dialog = screen.getByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("link", { name: "Ver planos" }));
+    expect(dialog).not.toHaveAttribute("open");
+  });
+
+  it("aponta todos os links internos para seções que existem", () => {
+    const { container } = render(<InstitutionalPage />);
+    const anchors = [...container.querySelectorAll<HTMLAnchorElement>('a[href^="#"]')].map(link => link.getAttribute("href")!.slice(1));
+    expect(anchors.length).toBeGreaterThan(5);
+    for (const id of anchors) expect(container.querySelector(`[id="${id}"]`), id).not.toBeNull();
+  });
+
+  it("mantém um único título principal e a comparação coerente com os planos", () => {
+    render(<InstitutionalPage />);
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    const row = screen.getByRole("row", { name: /^Atendimento via WhatsApp/ });
+    expect(within(row).getAllByRole("cell").map(cell => cell.textContent)).toEqual(["Não", "Sim", "Sim"]);
+    const professionals = screen.getByRole("row", { name: /^Profissionais/ });
+    expect(within(professionals).getAllByRole("cell").map(cell => cell.textContent)).toEqual(["1", "Até 3", "Até 10"]);
+  });
 });
 
 const testClaims = /ilustr|ambiente de teste|sem cobrança|não há cobrança|pagamento de teste/i;
 const available = (mode: "test" | "live", enabled = true) => jsonResponse({ enabled, registrationByEmail: true, mode });
 
 describe("modos de cobrança", () => {
-  it("mantém os textos atuais com a cobrança desligada", async () => {
+  it("com a cobrança desligada mantém o contato e não fala em assinatura", async () => {
+    commercial.whatsappNumber = "5511900000000";
     mockFetch.mockResolvedValue(jsonResponse({ enabled: false, registrationByEmail: true }));
     window.history.replaceState(null, "", "/institucional?assinatura=sucesso");
-    render(<InstitutionalPage/>);
-    expect(await screen.findByText("Planos e valores ilustrativos, sujeitos a definição comercial.")).toBeInTheDocument();
-    expect(screen.getByText(/Na tabela ilustrativa/)).toBeInTheDocument();
+    const { container } = render(<InstitutionalPage/>);
+    await act(async () => { await mockFetch.mock.results[0].value; });
+    expect(screen.getAllByRole("link", { name: /^Contratar o/ })).toHaveLength(3);
+    expect(container.textContent).not.toMatch(testClaims);
     expect(screen.queryByText("Novas contratações estão pausadas.")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Assinar/ })).not.toBeInTheDocument();
     expect(screen.queryByText("Verifique seu e-mail para concluir o cadastro")).not.toBeInTheDocument();
@@ -206,7 +261,7 @@ describe("modos de cobrança", () => {
   it.each([undefined, "production"])("não oferece contratação com enabled sem modo válido (%s)", async mode => {
     mockFetch.mockResolvedValue(jsonResponse({ enabled: true, registrationByEmail: true, mode }));
     render(<InstitutionalPage/>);
-    expect(await screen.findByText(/Planos e valores ilustrativos/)).toBeInTheDocument();
+    await act(async () => { await mockFetch.mock.results[0].value; });
     expect(screen.queryByRole("button", { name: /^Assinar/ })).not.toBeInTheDocument();
   });
 
@@ -254,6 +309,7 @@ describe("modos de cobrança", () => {
   });
 
   it.each(["test", "live"] as const)("com vendas pausadas em %s avisa, mantém o retorno e a recuperação", async mode => {
+    commercial.whatsappNumber = "5511900000000";
     mockFetch.mockResolvedValue(available(mode, false));
     window.history.replaceState(null, "", "/institucional?assinatura=sucesso");
     render(<InstitutionalPage/>);
@@ -261,6 +317,7 @@ describe("modos de cobrança", () => {
     expect(screen.getByText("Verifique seu e-mail para concluir o cadastro")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Recuperar convite de cadastro" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Assinar/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /^Contratar o/ })).not.toBeInTheDocument();
     expect(screen.queryByText(/Cobrança real no cartão|Ambiente de teste da Stripe/)).not.toBeInTheDocument();
   });
 

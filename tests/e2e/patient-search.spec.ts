@@ -32,7 +32,7 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 
     await option.getByRole("button").click();
     await expect(input).toHaveValue("Ana Nova");
     await expect(dialog.getByRole("listbox")).toHaveCount(0);
-    await dialog.getByRole("combobox", { name: /^Medico/ }).selectOption("doctor-1");
+    await dialog.getByRole("combobox", { name: /^Médico/ }).selectOption("doctor-1");
     await dialog.getByRole("combobox", { name: /^Tipo/ }).selectOption("type-1");
     const requestPromise = page.waitForRequest(request => request.method() === "POST" && new URL(request.url()).pathname === "/backend/appointments");
     await dialog.getByRole("button", { name: "Salvar consulta" }).click();

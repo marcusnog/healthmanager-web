@@ -1,10 +1,12 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import styles from "./institutional.module.css";
-import { Icon, type IconName } from "./institutional-icons";
+import landing from "./landing.module.css";
+import { contactMessages, whatsappLink } from "@/config/commercial";
+import { Icon } from "./institutional-icons";
+import { BeforeAfter, ContactLink, DemoBand, Faq, Features, FinalCta, Footer, Hero, PlanComparison, Problems, RoleBenefits, Security, Specialties } from "./landing-sections";
 import { ClinicDemo } from "./clinic-demo";
 import catalog from "./plan-catalog.json";
 
@@ -18,37 +20,20 @@ import { Brand } from "./institutional-brand";
 type PlanId = keyof typeof catalog.plans;
 
 const planDetails = {
-  essencial: { icon: "user", description: "Para profissionais e consultórios que buscam mais organização.", features: ["Agenda e agendamento de consultas", "Cadastro de pacientes", "Prontuário eletrônico", "Portal do paciente"], recommended: false },
-  profissional: { icon: "users", description: "Para clínicas que precisam integrar atendimento e gestão.", features: ["Tudo do Essencial", "Atendimento via WhatsApp", "Contas a pagar e receber", "Relatórios financeiros", "Produtos e pacotes de atendimento"], recommended: true },
-  clinica: { icon: "building", description: "Para equipes que precisam de uma gestão completa da clínica.", features: ["Tudo do Profissional", "Gestão de equipe e permissões", "Agenda de múltiplos profissionais", "Repasses e comissões", "Gestão de convênios e especialidades"], recommended: false },
+  essencial: { audience: "Consultórios e profissionais autônomos", description: "Organize seu consultório e simplifique sua rotina de atendimentos.", features: ["1 profissional", "Agenda e agendamento de consultas", "Cadastro de pacientes", "Prontuário eletrônico", "Portal do paciente"], recommended: false },
+  profissional: { audience: "Clínicas que unem atendimento e gestão", description: "Tenha maior controle sobre sua operação, atendimento e gestão financeira.", features: ["Até 3 profissionais", "Tudo do Essencial", "Equipe e permissões", "Atendimento via WhatsApp", "Contas a pagar e receber", "Relatórios financeiros", "Produtos e pacotes de atendimento"], recommended: true },
+  clinica: { audience: "Equipes com vários profissionais", description: "Centralize a gestão de equipes e operações mais complexas.", features: ["Até 10 profissionais", "Tudo do Profissional", "Repasses e comissões", "Convênios e especialidades"], recommended: false },
 } as const;
 const plans = (Object.keys(catalog.plans) as PlanId[]).map(id => ({ id, ...catalog.plans[id], ...planDetails[id] }));
 
 const currency = (amount: number) => amount.toLocaleString("pt-BR", { style: "currency", currency: "BRL", minimumFractionDigits: amount % 1 === 0 ? 0 : 2 });
-const features: { title: string; description: string; icon: IconName }[] = [
-  { title: "Agenda integrada", description: "Visualize consultas, horários disponíveis e confirmações em uma rotina mais organizada.", icon: "calendar" },
-  { title: "Atendimento", description: "Centralize as conversas com pacientes e acompanhe o atendimento da recepção.", icon: "message" },
-  { title: "Financeiro", description: "Acompanhe recebimentos, despesas e repasses para ter clareza sobre a operação.", icon: "wallet" },
-  { title: "Prontuário eletrônico", description: "Consulte o histórico clínico e mantenha as informações do paciente junto ao atendimento.", icon: "record" },
-];
-
-// Os valores só são chamados de ilustrativos quando se sabe que não há cobrança real.
-const questions = (illustrative: boolean) => [
-  ["Posso usar o HealthManager em um consultório individual?", `Sim. O sistema atende desde consultórios individuais até clínicas com vários profissionais. Os planos ${illustrative ? "ilustram" : "atendem"} diferentes necessidades de gestão.`],
-  ["Qual é a diferença entre o plano mensal e o anual?", illustrative
-    ? `Na tabela ilustrativa, a opção anual tem ${catalog.annualDiscountPercent}% de desconto sobre o valor mensal e apresenta o total correspondente aos 12 meses.`
-    : `A opção anual tem ${catalog.annualDiscountPercent}% de desconto sobre o valor mensal e apresenta o total correspondente aos 12 meses.`],
-  ["Existe acesso para diferentes membros da equipe?", "Sim. O HealthManager oferece perfis e permissões para administradores, recepção e profissionais de saúde."],
-  ["Como posso experimentar o sistema?", "Use a demonstração interativa desta página para conhecer exemplos de agenda, atendimento e financeiro com dados fictícios."],
-];
-
-const trialQuestion = (days: number, live: boolean) => [
-  "Como funciona o teste gratuito?",
-  `Na primeira contratação, você usa o plano por ${daysLabel(days)} sem pagar. O cartão é cadastrado no início e a primeira cobrança ocorre ao fim do teste. Se cancelar antes, nada é cobrado.${live ? "" : " Neste ambiente de teste da Stripe, não há cobrança real."}`,
-];
+const trialQuestion = (days: number, live: boolean) => ({
+  question: "Como funciona o teste gratuito?",
+  answer: `Na primeira contratação, você usa o plano por ${daysLabel(days)} sem pagar. O cartão é cadastrado no início e a primeira cobrança ocorre ao fim do teste. Se cancelar antes, nada é cobrado.${live ? "" : " Neste ambiente de teste da Stripe, não há cobrança real."}`,
+});
 
 type Plan = (typeof plans)[number];
-const links = [["Início", "inicio"], ["Recursos", "recursos"], ["Planos", "planos"], ["Dúvidas", "duvidas"]] as const;
+const links = [["Funcionalidades", "recursos"], ["Especialidades", "especialidades"], ["Planos", "planos"], ["Perguntas", "duvidas"]] as const;
 
 function subscribeToLocation(listener: () => void) {
   window.addEventListener("popstate", listener);
@@ -61,7 +46,7 @@ function subscriptionReturnStatus() {
 
 export function InstitutionalPage() {
   const [annual, setAnnual] = useState(false);
-  const [active, setActive] = useState("inicio");
+  const [active, setActive] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
   const [selectedPlan, setSelectedPlan] = useState<Plan | null>(null);
   const [demoVersion, setDemoVersion] = useState(0);
@@ -80,7 +65,8 @@ export function InstitutionalPage() {
   const salesPaused = mode !== undefined && !signupEnabled;
   const live = availability?.mode === "live";
   const trialDays = signupEnabled ? availability?.trialDays ?? 0 : 0;
-  const illustrative = availability !== undefined && !live;
+  const hasContact = whatsappLink(contactMessages.general) !== null;
+  const contactPlans = hasContact && !signupEnabled && !salesPaused;
 
   useEffect(() => {
     let mounted = true;
@@ -137,13 +123,18 @@ export function InstitutionalPage() {
         </nav>
         <div className={styles.headerActions}>
           <Link href="/" className={styles.login}><Icon name="login" size={17}/> Entrar</Link>
-          <a className={styles.primary} href="#planos" onClick={() => setActive("planos")}>Ver planos <Icon name="external" size={17}/></a>
+          <button type="button" className={styles.primary} onClick={() => openDemo()}>Experimentar demonstração</button>
         </div>
+        <button type="button" className={`${styles.primary} ${styles.mobileDemo}`} onClick={() => openDemo()}>Ver demo</button>
         <button type="button" className={styles.menuToggle} aria-label={menuOpen ? "Fechar menu" : "Abrir menu"} aria-expanded={menuOpen} aria-controls="institutional-menu" onClick={() => setMenuOpen(!menuOpen)}><Icon name={menuOpen ? "close" : "menu"}/></button>
       </div>
       {menuOpen && <nav id="institutional-menu" className={styles.mobileNav} aria-label="Navegação móvel">
         {links.map(([label, id]) => <a key={id} href={`#${id}`} onClick={() => { setActive(id); setMenuOpen(false); }}>{label}</a>)}
-        <Link href="/" onClick={() => setMenuOpen(false)}><Icon name="login"/> Entrar</Link>
+        <Link href="/" onClick={() => setMenuOpen(false)}>Entrar</Link>
+        <div className={styles.mobileNavActions}>
+          <button type="button" className={styles.primary} onClick={() => { setMenuOpen(false); openDemo(); }}>Experimentar demonstração</button>
+          <ContactLink/>
+        </div>
       </nav>}
     </header>
 
@@ -151,25 +142,18 @@ export function InstitutionalPage() {
       {returnStatus === "sucesso" && mode && (<section className={styles.subscriptionReturn} aria-label="Próxima etapa da assinatura"><div className={styles.subscriptionNotice} role="status"><div><strong>Verifique seu e-mail para concluir o cadastro</strong><p>Recebida a confirmação da Stripe, enviaremos o convite para cadastrar a clínica. Ele vale por 24 horas. Confira a caixa de entrada e o spam.</p></div><Link href="/" className={styles.secondary}>Já concluiu? Entrar <Icon name="arrow" size={17}/></Link></div><SubscriptionResendForm compact/></section>)}
       {returnStatus === "cancelada" && salesPaused && <div className={styles.subscriptionNotice} role="status"><div><strong>Checkout cancelado</strong><p>Novas contratações estão pausadas. Não é possível retomar o pagamento agora.</p></div></div>}
       {returnStatus === "cancelada" && signupEnabled && <div className={styles.subscriptionNotice} role="status"><div><strong>Checkout cancelado</strong><p>Para retomar, use o mesmo e-mail, plano e ciclo. Se não for possível reabrir o checkout, finalize a janela da Stripe já aberta ou aguarde a expiração da sessão anterior.</p></div><a href="#planos" className={styles.secondary}>Retomar assinatura <Icon name="arrow" size={17}/></a></div>}
-      <section className={styles.hero} aria-labelledby="hero-title">
-        <div className={styles.heroCopy}>
-          <h1 id="hero-title">Sua clínica em dia.<br/>Mais tempo para<br/> <span>cuidar.</span></h1>
-          <p>Agenda, pacientes, atendimento e financeiro em uma única plataforma. Simplifique a rotina da sua clínica e concentre-se nas pessoas.</p>
-          <div className={styles.heroActions}>
-            <a href="#planos" className={styles.primary} onClick={() => setActive("planos")}>Ver planos <Icon name="arrow"/></a>
-            <button className={styles.demoButton} type="button" onClick={() => openDemo()}><span><Icon name="monitor" size={19}/></span> Demo interativa</button>
-          </div>
-        </div>
-        <div className={styles.heroVisual}>
-          <div className={styles.photo}><Image src="/institucional/medica.webp" alt="Médica consultando o tablet em seu consultório." fill sizes="(max-width: 800px) 100vw, 560px" priority /></div>
-          <div className={styles.notification}><span className={styles.notificationIcon}><Icon name="calendar" size={25}/></span><div><strong>Consulta confirmada</strong><p>Hoje, às 14h30</p></div><span className={styles.notificationCheck}><Icon name="check" size={15}/></span></div>
-          <button type="button" className={styles.videoButton} onClick={openVideo}><span><Icon name="play" size={21}/></span> Assistir vídeo <small>· 28 s</small></button>
-        </div>
-      </section>
+      <Hero onOpenDemo={() => openDemo()}/>
+      <Problems/>
+      <RoleBenefits onOpenDemo={() => openDemo()}/>
+      <DemoBand onOpenDemo={() => openDemo()} onOpenVideo={openVideo}/>
+      <Features/>
+      <BeforeAfter/>
+      <Specialties/>
+      <Security/>
 
-      <section id="planos" className={styles.plans} aria-labelledby="plans-title">
-        <div className={styles.container}>
-          <div className={styles.sectionHeading}><h2 id="plans-title">Planos para cada fase da sua clínica</h2><p>Escolha os recursos que fazem sentido para a sua rotina.</p></div>
+      <section id="planos" className={landing.section} aria-labelledby="plans-title">
+        <div className={landing.container}>
+          <h2 id="plans-title">Planos para cada fase da sua clínica</h2>
           {salesPaused && <p className={styles.salesPaused} role="status">Novas contratações estão pausadas.</p>}
           {mode && <p className={styles.planRecovery}>Já assinou e precisa concluir o cadastro? <Link href="/institucional/cadastro">Recuperar convite de cadastro <Icon name="arrow" size={16}/></Link></p>}
           <fieldset className={styles.billing}><legend className={styles.srOnly}>Periodicidade de cobrança</legend>
@@ -179,19 +163,19 @@ export function InstitutionalPage() {
           <div className={styles.planGrid}>
             {plans.map(plan => <article key={plan.id} className={`${styles.planCard} ${plan.recommended ? styles.recommended : ""}`}>
               {plan.recommended && <span className={styles.recommendedLabel}>Recomendado</span>}
-              <span className={styles.planIcon}><Icon name={plan.icon} size={23}/></span>
-              <h3>{plan.name}</h3><p className={styles.planDescription}>{plan.description}</p>
+              <h3>{plan.name}</h3><p className={styles.planAudience}>{plan.audience}</p>
               <div className={styles.price} aria-live="polite"><strong>{currency(priceFor(plan))}</strong><span>/mês</span></div>
               <p className={styles.billingDetail}>{annual ? `${currency(plan.annualCents / 100)} a cada 12 meses` : "Cobrança mensal"}</p>
-              <button type="button" className={plan.recommended && !signupEnabled ? styles.primary : styles.secondary} onClick={() => openDemo(plan)}>Conhecer {plan.name} <Icon name="arrow" size={18}/></button>
+              {contactPlans && <ContactLink className={plan.recommended ? styles.primary : styles.secondary} message={contactMessages.plan(plan.name, annual ? "anual" : "mensal")}>Contratar o {plan.name}</ContactLink>}
+              <button type="button" className={plan.recommended && !signupEnabled && !hasContact ? styles.primary : contactPlans ? styles.planDemo : styles.secondary} onClick={() => openDemo(plan)}>Conhecer {plan.name} <Icon name="arrow" size={18}/></button>
               {trialDays > 0 && <p className={styles.trialOffer}><strong>{daysLabel(trialDays)} grátis.</strong> Depois, {annual ? `${currency(plan.annualCents / 100)} por ano` : `${currency(plan.monthlyCents / 100)} por mês`}.</p>}
               {signupEnabled && <button className={styles.signupButton} type="button" onClick={() => setSignupPlan(plan)}>{trialDays > 0 ? `Testar ${plan.name} por ${daysLabel(trialDays)}` : `Assinar ${plan.name}`} <Icon name="arrow" size={17}/></button>}
 
-              <div className={styles.planDivider}/>
+              <p className={styles.planDescription}>{plan.description}</p>
               <ul>{plan.features.map(feature => <li key={feature}><Icon name="check" size={17}/>{feature}</li>)}</ul>
             </article>)}
           </div>
-          {illustrative && <p className={styles.pricingNote}>Planos e valores ilustrativos, sujeitos a definição comercial.</p>}
+          <p className={styles.pricingNote}>Preço por clínica. Recepção e administração não contam no limite de profissionais.{hasContact && " Para mais de 10 profissionais, fale com a nossa equipe."}</p>
           {signupEnabled && <p className={styles.testCheckoutNote}>{trialDays > 0 ? (live
             ? `Teste gratuito para a primeira contratação. O cartão é obrigatório e a cobrança é automática ao fim dos ${daysLabel(trialDays)}, renovada até o cancelamento.`
             : "Ambiente de teste da Stripe. Não há cobrança real. O teste gratuito vale para a primeira contratação.") : live
@@ -201,18 +185,11 @@ export function InstitutionalPage() {
         </div>
       </section>
 
-      <section id="recursos" className={styles.resources} aria-labelledby="resources-title"><div className={styles.container}>
-        <div className={styles.sectionHeading}><h2 id="resources-title">Tudo o que sua clínica precisa, em um só lugar</h2><p>Recursos que conectam a gestão do consultório ao cuidado com o paciente.</p></div>
-        <div className={styles.resourceGrid}>{features.map(feature => <article key={feature.title} className={styles.resource}><span className={styles.planIcon}><Icon name={feature.icon} size={23}/></span><h3>{feature.title}</h3><p>{feature.description}</p></article>)}</div>
-        <button className={styles.secondary} type="button" onClick={() => openDemo()}>Explorar demonstração <Icon name="arrow" size={18}/></button>
-      </div></section>
-
-      <section id="duvidas" className={styles.faq} aria-labelledby="faq-title"><div className={styles.container}>
-        <div className={styles.faqIntro}><h2 id="faq-title">Perguntas frequentes</h2><p>Conheça melhor o HealthManager.</p></div>
-        <div className={styles.questions}>{[...questions(illustrative), ...(trialDays > 0 ? [trialQuestion(trialDays, live)] : [])].map(([question, answer]) => <details key={question} className={styles.question}><summary>{question}<span className={styles.faqPlus}><Icon name="plus"/></span><span className={styles.faqMinus}><Icon name="minus"/></span></summary><p>{answer}</p></details>)}</div>
-      </div></section>
+      <PlanComparison/>
+      <Faq extra={trialDays > 0 ? [trialQuestion(trialDays, live)] : []}/>
+      <FinalCta onOpenDemo={() => openDemo()}/>
     </main>
-    <footer className={styles.footer}><div className={styles.container}><Brand/><p>Gestão para clínicas e consultórios.</p><Link href="/">Entrar no sistema <Icon name="external" size={16}/></Link></div></footer>
+    <Footer/>
 
     <dialog ref={videoDialog} className={styles.videoDialog} aria-labelledby="video-title" aria-describedby="video-summary" onClose={stopVideo} onClick={event => { if (event.target === videoDialog.current) videoDialog.current?.close(); }}>
       <div className={styles.videoInner}>
@@ -224,9 +201,10 @@ export function InstitutionalPage() {
 
     <dialog ref={dialog} className={styles.dialog} aria-labelledby="demo-title" onClose={() => { if (window.location.hash === "#demo") window.history.replaceState(null, "", window.location.pathname + window.location.search); }} onClick={event => { if (event.target === dialog.current) dialog.current?.close(); }}>
       <div className={styles.dialogInner}>
-        <div className={styles.dialogHeading}><div><h2 id="demo-title">{selectedPlan ? `Conheça o plano ${selectedPlan.name}` : "Conheça o HealthManager"}</h2><p>{selectedPlan ? `${currency(priceFor(selectedPlan))}/mês · ${annual ? `${currency(selectedPlan.annualCents / 100)} por ano` : "Pagamento mensal"}${illustrative ? " · Valor ilustrativo" : ""}` : "Veja exemplos de como a plataforma funciona."}</p></div><button type="button" aria-label="Fechar demonstração" onClick={() => dialog.current?.close()}><Icon name="close" size={24}/></button></div>
+        <div className={styles.dialogHeading}><div><h2 id="demo-title">{selectedPlan ? `Conheça o plano ${selectedPlan.name}` : "Conheça o HealthManager"}</h2><p>{selectedPlan ? `${currency(priceFor(selectedPlan))}/mês · ${annual ? `${currency(selectedPlan.annualCents / 100)} por ano` : "Pagamento mensal"}` : "Veja exemplos de como a plataforma funciona."}</p></div><button type="button" aria-label="Fechar demonstração" onClick={() => dialog.current?.close()}><Icon name="close" size={24}/></button></div>
         {selectedPlan && <p className={styles.dialogPlanFeatures}>{selectedPlan.features.join(" · ")}</p>}
         <ClinicDemo key={demoVersion} />
+        <div className={styles.demoNext}><p>Gostou do que viu?</p><div className={landing.actions}><a href="#planos" className={styles.primary} onClick={() => { dialog.current?.close(); setActive("planos"); }}>Ver planos</a><ContactLink message={contactMessages.demo}/></div></div>
       </div>
     </dialog>
     {signupPlan && signupEnabled && <SubscriptionSignupDialog mode={mode} offerTrialDays={trialDays} amountCents={annual ? signupPlan.annualCents : signupPlan.monthlyCents} plan={signupPlan.id} planName={signupPlan.name} cycle={billingCycle} priceLabel={annual ? `${currency(signupPlan.annualCents / 100)} por ano` : `${currency(signupPlan.monthlyCents / 100)}/mês`} onClose={() => setSignupPlan(null)}/>}

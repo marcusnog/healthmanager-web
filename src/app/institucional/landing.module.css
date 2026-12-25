@@ -1,0 +1,129 @@
+.container { max-width: 1320px; margin-inline: auto; padding-inline: 40px; }
+.section { padding-block: 104px; }
+/* :where mantém a especificidade baixa para não anular as margens dos planos. */
+:where(.section) :is(h2, h3, p, dl, dd, ul, ol) { margin: 0; }
+.section h2 { max-width: 760px; font-size: 38px; line-height: 1.18; letter-spacing: -.035em; font-weight: 700; text-wrap: balance; }
+.section h3 { font-size: 22px; line-height: 1.3; letter-spacing: -.025em; font-weight: 700; }
+.section ul, .section ol { padding: 0; list-style: none; }
+.tinted { background: #f8f9fc; }
+.brandBand { background: #f8f7ff; }
+.actions { display: flex; flex-wrap: wrap; gap: 12px; }
+
+.hero { max-width: 1320px; margin-inline: auto; padding: 80px 0 96px 40px; display: grid; grid-template-columns: 496px minmax(0, 1fr); align-items: center; gap: 48px; overflow: hidden; }
+@media (min-width: 1321px) { .hero { max-width: none; padding-left: calc((100vw - 1320px) / 2 + 40px); } }
+.heroCopy { display: grid; gap: 24px; }
+.heroCopy :is(h1, p) { margin: 0; }
+.heroCategory { color: var(--institutional-brand); font-size: 14px; font-weight: 600; }
+.heroCopy h1 { font-size: 48px; line-height: 1.1; letter-spacing: -.045em; font-weight: 700; }
+.heroText { color: var(--institutional-muted); font-size: 18px; line-height: 1.6; }
+.heroNote { color: var(--institutional-muted); font-size: 14px; }
+.heroScreen { overflow: hidden; border: 1px solid #dfe1ea; border-right: 0; border-radius: 12px 0 0 12px; background: #fff; }
+.heroScreen img { display: block; width: 900px; max-width: none; height: auto; }
+
+.split { display: grid; grid-template-columns: 420px minmax(0, 1fr); gap: 96px; align-items: start; }
+.centered { align-items: center; gap: 64px; }
+.intro { display: grid; gap: 24px; }
+.intro p, .heading p { color: var(--institutional-muted); font-size: 18px; }
+.heading { display: grid; gap: 12px; }
+.heading p { max-width: 680px; }
+.rows > div { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; padding-block: 20px; border-bottom: 1px solid #e0e2eb; }
+.rows > div:first-child { padding-top: 0; }
+.rows dt, .securityGrid dt { font-size: 17px; line-height: 1.4; font-weight: 650; letter-spacing: -.01em; }
+.rows dd, .securityGrid dd { color: var(--institutional-muted); }
+.securityGrid { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; }
+.securityGrid dd { margin-top: 8px; }
+
+.columns { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 48px; margin-top: 48px; }
+.columns + .actions, .heading + .actions { margin-top: 48px; }
+.column, .strongColumn { display: grid; align-content: start; gap: 12px; padding-top: 24px; border-top: 1px solid #dfe1ea; }
+.strongColumn { border-top: 2px solid var(--institutional-ink); }
+.strongColumn > svg, .featureCopy > svg { color: var(--institutional-brand); }
+.columns p { color: var(--institutional-muted); }
+.columns .need { color: var(--institutional-ink); }
+
+.dark { color: #fff; background: #20213b; }
+.dark .intro > p { color: #c9ccdc; font-size: 16px; }
+.steps { counter-reset: step; }
+.steps li { counter-increment: step; display: flex; gap: 16px; padding-block: 12px; font-size: 14px; font-weight: 600; }
+.steps li + li { border-top: 1px solid #4b4d6b; }
+.steps li::before { content: counter(step); width: 16px; color: #c9ccdc; }
+.videoLink { display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 8px 12px; border: 0; background: transparent; color: #fff; font-size: 14px; font-weight: 600; }
+.videoLink:hover { text-decoration: underline; }
+.screen { min-width: 0; overflow: hidden; border: 1px solid #dfe1ea; border-radius: 12px; background: #fff; }
+.screen img { display: block; width: 100%; height: auto; }
+
+.features { display: grid; gap: 96px; margin-top: 72px; }
+.feature { display: grid; grid-template-columns: 400px minmax(0, 1fr); gap: 64px; align-items: center; }
+.feature:nth-child(even) { grid-template-columns: minmax(0, 1fr) 400px; }
+.feature:nth-child(even) .featureCopy { order: 2; }
+.featureCopy { display: grid; gap: 16px; }
+.featureCopy > p { color: var(--institutional-muted); font-size: 18px; }
+.checks { display: grid; gap: 8px; font-size: 14px; }
+.checks li, .withIcon { display: flex; gap: 12px; align-items: flex-start; }
+.checks svg, .withIcon svg { flex: none; margin-top: 3px; color: var(--institutional-brand); }
+
+.beforeAfter, .comparison { width: 100%; margin-top: 48px; border-collapse: collapse; text-align: left; }
+.beforeAfter :is(th, td) { width: 33.33%; padding: 20px 24px 20px 0; border-bottom: 1px solid #e0e2eb; vertical-align: top; }
+.beforeAfter thead th, .comparison thead th { padding-block: 16px; border-bottom: 2px solid var(--institutional-ink); color: var(--institutional-muted); font-size: 14px; font-weight: 600; }
+.beforeAfter thead th:last-child { color: var(--institutional-brand); }
+.beforeAfter tbody th { font-size: 17px; font-weight: 650; }
+.beforeAfter td:nth-child(2) { color: var(--institutional-muted); }
+.mobileLabel { display: none; }
+.comparison :is(th, td) { padding: 16px 0; border-bottom: 1px solid #e0e2eb; font-size: 14px; }
+.comparison tbody th { font-weight: 400; }
+.comparison :is(td, thead th:not(:first-child)) { width: 200px; text-align: center; }
+.comparison thead th:not(:first-child) { color: var(--institutional-ink); }
+.comparison thead th:nth-child(3) { color: var(--institutional-brand); }
+.comparison td { color: var(--institutional-muted); font-size: 13px; }
+.comparison td svg { display: block; margin-inline: auto; color: var(--institutional-brand); }
+
+.section .textLink { color: var(--institutional-brand); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.footer { padding-block: 48px 32px; border-top: 1px solid #eef0f4; font-size: 14px; }
+.footerTop { display: flex; flex-wrap: wrap; gap: 24px 96px; }
+.footerTop > div:first-child { flex: 1; min-width: 240px; }
+.footer p { margin: 12px 0 0; color: var(--institutional-muted); }
+.footerTop nav, .footerColumn { display: grid; align-content: start; gap: 4px; }
+.footerTop strong { font-weight: 600; }
+.footerTop nav a, .footer .footerLink { display: flex; align-items: center; min-height: 32px; color: var(--institutional-muted); }
+.footerTop nav a:hover, .footer .footerLink:hover { color: var(--institutional-brand); }
+.footer .copyright { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 24px; color: var(--institutional-muted); margin-top: 32px; padding-top: 24px; border-top: 1px solid #e0e2eb; font-size: 12px; }
+
+@media (max-width: 1240px) {
+  .hero { grid-template-columns: 1fr; gap: 32px; padding: 56px 40px; }
+  .heroCopy { max-width: 720px; }
+  .heroScreen { border-right: 1px solid #dfe1ea; border-radius: 12px; }
+  .heroScreen img { width: 100%; }
+  .section { padding-block: 72px; }
+  .split, .feature, .feature:nth-child(even) { grid-template-columns: 1fr; gap: 32px; }
+  .feature:nth-child(even) .featureCopy { order: 0; }
+  .feature, .feature:nth-child(even) { gap: 24px; }
+  .features { gap: 56px; margin-top: 32px; }
+  .columns { gap: 24px; margin-top: 32px; }
+  .columns + .actions, .heading + .actions { margin-top: 32px; }
+  .beforeAfter, .comparison { margin-top: 32px; }
+  .comparison :is(td, thead th:not(:first-child)) { width: 120px; }
+}
+@media (max-width: 700px) {
+  .columns, .securityGrid { grid-template-columns: 1fr; gap: 32px; }
+  .rows > div { grid-template-columns: 1fr; gap: 4px; }
+  .beforeAfter thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); }
+  .beforeAfter :is(table, tbody, tr, th, td) { display: block; width: auto; padding: 0; border: 0; }
+  .beforeAfter tr { display: grid; gap: 8px; padding-block: 20px; border-bottom: 1px solid #e0e2eb; }
+  .mobileLabel { display: inline; }
+}
+@media (max-width: 480px) {
+  .container { padding-inline: 20px; }
+  .section { padding-block: 56px; }
+  .section h2 { font-size: 28px; }
+  .hero { padding: 40px 20px 56px; }
+  .heroCopy h1 { font-size: 36px; line-height: 1.14; }
+  .heroText { font-size: 16px; }
+  .intro p, .heading p, .featureCopy > p { font-size: 17px; }
+  .actions, .actions > * { width: 100%; }
+  /* No celular a captura mostra um recorte legível em vez da tela inteira reduzida. */
+  .heroScreen, .feature .screen { aspect-ratio: 1.07; }
+  .feature .screen img { height: 100%; object-fit: cover; object-position: 0 0; }
+  .heroScreen img { width: 245%; transform: translate(-28.9%, -32.9%); }
+  .comparison :is(td, thead th:not(:first-child)) { width: 21%; }
+  .comparison thead th { font-size: 11px; letter-spacing: -.02em; }
+}
