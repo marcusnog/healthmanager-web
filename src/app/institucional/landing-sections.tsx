@@ -115,11 +115,11 @@ export function PlanComparison() {
   </div></section>;
 }
 
-export function Faq() {
+export function Faq({ extra = [] }: { extra?: { question: string; answer: string }[] }) {
   const hasContact = whatsappLink(contactMessages.general) !== null;
   return <section id="duvidas" className={`${styles.section} ${styles.tinted}`} aria-labelledby="faq-title"><div className={`${styles.container} ${styles.split}`}>
     <div className={styles.intro}><h2 id="faq-title">Perguntas frequentes</h2>{hasContact && <p>Não encontrou a resposta? <ContactLink className={styles.textLink}>Fale com um especialista</ContactLink>.</p>}</div>
-    <div className={shared.questions}>{content.questions.filter(item => hasContact || !item.needsContact).map(({ question, answer }) => <details key={question} className={shared.question}><summary>{question}<span className={shared.faqPlus}><Icon name="plus"/></span><span className={shared.faqMinus}><Icon name="minus"/></span></summary><p>{answer}</p></details>)}</div>
+    <div className={shared.questions}>{[...content.questions.filter(item => hasContact || !item.needsContact), ...extra].map(({ question, answer }) => <details key={question} className={shared.question}><summary>{question}<span className={shared.faqPlus}><Icon name="plus"/></span><span className={shared.faqMinus}><Icon name="minus"/></span></summary><p>{answer}</p></details>)}</div>
   </div></section>;
 }
 

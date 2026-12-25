@@ -19,6 +19,9 @@ for (const width of [1280, 768, 390]) {
     ];
     await page.route("**/backend/**", async route => {
       const path = new URL(route.request().url()).pathname.replace("/backend", "");
+      if (path === "/auth/clinic-access") {
+        return route.fulfill({ json: { blocked: false, checkedAt: new Date().toISOString(), trialEndsAt: null } });
+      }
       if (path === "/appointments/appointment-1" && route.request().method() === "DELETE") {
         appointments.splice(0, 1);
         await route.fulfill({ status: 204 });

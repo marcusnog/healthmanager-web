@@ -68,6 +68,9 @@ const frontendRoutes = {
   "/subscriptions/signups": "POST",
   "/subscriptions/complete": "POST",
   "/subscriptions/resend": "POST",
+  "/subscriptions/sync": "POST",
+  "/subscriptions/portal": "POST",
+  "/subscriptions/checkout": "POST",
   "/platform/subscriptions": "GET",
   "/platform/subscriptions/trial-history": "GET",
   "/platform/subscriptions/expired-trials": "GET",
@@ -115,6 +118,8 @@ const frontendRules = Object.entries(frontendRoutes).map(([template, methods]) =
 // verification challenge and authenticates webhook POSTs using their signatures.
 export function isPublicBackendRoute(method: string, pathname: string): boolean {
   if (pathname === "/whatsapp/webhook") return method === "GET" || method === "POST";
+  // Exact path only: the API checks the Stripe-Signature over the untouched body.
+  if (pathname === "/webhooks/stripe/subscriptions") return method === "POST";
   if (/^\/webhooks\/payments\/(Asaas|MercadoPago|Stripe)$/i.test(pathname)) {
     return method === "POST";
   }

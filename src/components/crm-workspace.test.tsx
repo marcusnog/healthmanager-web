@@ -1,3 +1,4 @@
+import { StrictMode } from "react";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { vi } from "vitest";
 import { Permissions } from "@/lib/permissions";
@@ -23,6 +24,8 @@ const {
   healthInsurancesList,
   listPlatformSubscriptions,
   subscriptionCurrent,
+  subscriptionSync,
+  authLogin,
   tenantSettingsGet,
   authChangePassword,
 } =
@@ -45,6 +48,8 @@ const {
     healthInsurancesList: vi.fn(),
     listPlatformSubscriptions: vi.fn(),
     subscriptionCurrent: vi.fn(),
+    subscriptionSync: vi.fn(),
+    authLogin: vi.fn(),
     tenantSettingsGet: vi.fn(),
     authChangePassword: vi.fn(),
   }));
@@ -52,6 +57,7 @@ const {
 vi.mock("@/services/api", () => ({
   DefaultService: {
     authClinicAccess,
+    authLogin,
     dashboardSummary,
     patientsList,
     appointmentsList,
@@ -64,7 +70,7 @@ vi.mock("@/services/api", () => ({
     authChangePassword,
   },
   PlatformSubscriptionsService: { listPlatformSubscriptions },
-  SubscriptionsService: { subscriptionCurrent },
+  SubscriptionsService: { subscriptionCurrent, subscriptionSync },
   healthInsurancesList,
   specialtiesList: async () => ({ items: [] }),
   availabilitiesList: async () => ({ items: [] }),
@@ -129,6 +135,9 @@ describe("CrmWorkspace", () => {
     professionalSettlementsList.mockReset();
     listPlatformSubscriptions.mockReset().mockResolvedValue({ items: [], totalCount: 0, page: 1, pageSize: 20 });
     subscriptionCurrent.mockReset().mockResolvedValue({ status: "none", plan: null, cycle: null, currentPeriodEnd: null, cancelAtPeriodEnd: false, portalAvailable: false });
+    subscriptionSync.mockReset();
+    authLogin.mockReset();
+    window.history.replaceState(null, "", "/");
     tenantSettingsGet.mockReset();
     authChangePassword.mockReset().mockResolvedValue(undefined);
     mockFinancialQueries();
@@ -223,6 +232,152 @@ describe("CrmWorkspace", () => {
     expect(screen.queryByRole("button", { name: "Dashboard" })).not.toBeInTheDocument();
     await waitFor(() => expect(queryClient.getQueryData(["cached-patient"])).toBeUndefined());
     expect(authClinicAccess).toHaveBeenCalledTimes(2);
+  });
+
+  const suspended = { blocked: true, trialEndsAt: null, checkedAt: "2027-01-20T20:25:00Z" };
+  const released = { blocked: false, trialEndsAt: null, checkedAt: "2027-01-20T20:26:00Z" };
+  const unpaid = { status: "unpaid", plan: "essencial", cycle: "monthly", currentPeriodEnd: null, cancelAtPeriodEnd: false, portalAvailable: true };
+  const suspendedTitle = "Acesso suspenso pela assinatura da clínica";
+
+  it("mostra a assinatura ao Admin suspenso sem montar o CRM nem repetir a verificação", async () => {
+    seedSession();
+    authClinicAccess.mockResolvedValue(suspended);
+    subscriptionCurrent.mockResolvedValue(unpaid);
+    const { queryClient } = renderWithProviders(<CrmWorkspace />);
+    expect(await screen.findByRole("heading", { name: suspendedTitle })).toBeVisible();
+    expect(await screen.findByText("Não paga")).toBeVisible();
+    await new Promise(resolve => setTimeout(resolve, 50));
+    expect(screen.getByText("Não paga")).toBeVisible();
+    expect(queryClient.getQueryData(["clinic-subscription", "clinic-1"])).toEqual(unpaid);
+    expect(screen.queryByText("O período de teste terminou")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Dashboard" })).not.toBeInTheDocument();
+    expect(dashboardSummary).not.toHaveBeenCalled();
+    expect(patientsList).not.toHaveBeenCalled();
+    expect(subscriptionCurrent).toHaveBeenCalledTimes(1);
+    expect(authClinicAccess).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("button", { name: "Verificar acesso" })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Encerrar sessão" }));
+    expect(await screen.findByRole("button", { name: "Entrar" })).toBeVisible();
+  });
+
+  it("carrega a assinatura quando o bloqueio chega com Minha assinatura já aberta", async () => {
+    seedSession();
+    authClinicAccess.mockResolvedValueOnce(released).mockResolvedValue(suspended);
+    subscriptionCurrent.mockResolvedValue(unpaid);
+    const { queryClient } = renderWithProviders(<CrmWorkspace />);
+    fireEvent.click(await screen.findByRole("button", { name: "Minha assinatura" }));
+    expect(await screen.findByText("Não paga")).toBeVisible();
+    queryClient.setQueryData(["cached-patient"], { name: "Teste" });
+    fireEvent(window, new Event("auth:clinic-access"));
+    expect(await screen.findByRole("heading", { name: suspendedTitle })).toBeVisible();
+    expect(await screen.findByText("Não paga")).toBeVisible();
+    expect(queryClient.getQueryData(["cached-patient"])).toBeUndefined();
+    expect(authClinicAccess).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(["Secretary", "Doctor"])("orienta %s suspenso sem consultar a assinatura", async role => {
+    seedSession({ role });
+    authClinicAccess.mockResolvedValueOnce(suspended).mockResolvedValue(released);
+    window.history.replaceState(null, "", "/#assinatura");
+    renderWithProviders(<CrmWorkspace />);
+    expect(await screen.findByText("Acesso suspenso pela assinatura da clínica. Fale com o administrador da clínica.")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Encerrar sessão" })).toBeVisible();
+    expect(subscriptionCurrent).not.toHaveBeenCalled();
+    expect(dashboardSummary).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Verificar acesso" }));
+    expect(await screen.findByRole("button", { name: "Dashboard" })).toHaveAttribute("aria-current", "page");
+    expect(subscriptionCurrent).not.toHaveBeenCalled();
+    expect(window.location.hash).toBe("");
+  });
+
+  it("libera o CRM quando a atualização do status reativa a assinatura", async () => {
+    seedSession();
+    authClinicAccess.mockResolvedValueOnce(suspended).mockResolvedValue(released);
+    subscriptionCurrent.mockResolvedValue(unpaid);
+    subscriptionSync.mockResolvedValue({ ...unpaid, status: "active" });
+    renderWithProviders(<CrmWorkspace />);
+    fireEvent.click(await screen.findByRole("button", { name: "Atualizar status" }));
+    expect(await screen.findByRole("button", { name: "Dashboard" })).toBeVisible();
+    await waitFor(() => expect(dashboardSummary).toHaveBeenCalled());
+    expect(authClinicAccess).toHaveBeenCalledTimes(2);
+  });
+
+  it("abre Minha assinatura para o Admin pelo endereço de retorno e limpa o fragmento", async () => {
+    seedSession();
+    window.history.replaceState(null, "", "/#assinatura");
+    renderWithProviders(<CrmWorkspace />);
+    expect(await screen.findByRole("button", { name: "Minha assinatura" })).toHaveAttribute("aria-current", "page");
+    expect(window.location.hash).toBe("");
+  });
+
+  it("preserva o retorno do portal durante o bloqueio", async () => {
+    seedSession();
+    window.history.replaceState(null, "", "/#assinatura");
+    authClinicAccess.mockResolvedValueOnce(suspended).mockResolvedValue(released);
+    subscriptionCurrent.mockResolvedValue(unpaid);
+    renderWithProviders(<CrmWorkspace />);
+    expect(await screen.findByRole("heading", { name: suspendedTitle })).toBeVisible();
+    expect(window.location.hash).toBe("#assinatura");
+    fireEvent.click(screen.getByRole("button", { name: "Verificar acesso" }));
+    expect(await screen.findByRole("button", { name: "Minha assinatura" })).toHaveAttribute("aria-current", "page");
+    expect(window.location.hash).toBe("");
+  });
+
+  it("preserva o retorno do portal através do login", async () => {
+    window.history.replaceState(null, "", "/#assinatura");
+    authLogin.mockResolvedValue({
+      accessToken: "test-access-token", refreshToken: "test-refresh-token", expiresAt: "2099-01-01T00:00:00Z",
+      user: { id: "user-1", clinicId: "clinic-1", name: "Admin Local", email: "admin@example.test", role: "Admin", permissions: [] },
+    });
+    renderWithProviders(<CrmWorkspace />);
+    fireEvent.change(screen.getByLabelText("E-mail"), { target: { value: "admin@example.test" } });
+    fireEvent.change(screen.getByLabelText("Senha"), { target: { value: "SenhaTeste123" } });
+    fireEvent.click(screen.getByRole("button", { name: "Entrar" }));
+    expect(await screen.findByRole("button", { name: "Minha assinatura" })).toHaveAttribute("aria-current", "page");
+    expect(window.location.hash).toBe("");
+  });
+
+  const expiredAccess = { blocked: true, checkedAt: "2027-01-20T20:24:00Z", trialEndsAt: "2027-01-20T20:24:00Z" };
+  const expiredTrial = {
+    ...unpaid, status: "trialing", currentPeriodEnd: "2027-01-20T20:24:00Z",
+    portalAvailable: false, checkoutAvailable: true, checkoutPending: false, mode: "test",
+  };
+
+  it("oferece a contratação ao Admin com o teste vencido, mantendo título e data", async () => {
+    seedSession();
+    authClinicAccess.mockResolvedValue({ ...expiredAccess, canManageSubscription: true });
+    subscriptionCurrent.mockResolvedValue(expiredTrial);
+    renderWithProviders(<CrmWorkspace />);
+    expect(await screen.findByRole("button", { name: "Ir para o pagamento" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "O período de teste terminou" })).toBeVisible();
+    expect(screen.getByText(/20\/01\/2027.*17:24/)).toBeVisible();
+    expect(screen.getByRole("button", { name: "Verificar acesso" })).toBeVisible();
+    expect(dashboardSummary).not.toHaveBeenCalled();
+  });
+
+  it.each([false, undefined])("mantém o cartão de teste vencido com canManageSubscription %s", async canManageSubscription => {
+    seedSession();
+    window.history.replaceState(null, "", "/?checkout=retorno#assinatura");
+    authClinicAccess.mockResolvedValue({ ...expiredAccess, canManageSubscription });
+    renderWithProviders(<CrmWorkspace />);
+    expect(await screen.findByRole("heading", { name: "O período de teste terminou" })).toBeVisible();
+    expect(screen.getByText(/Entre em contato com a administração da plataforma/)).toBeVisible();
+    expect(subscriptionCurrent).not.toHaveBeenCalled();
+    expect(subscriptionSync).not.toHaveBeenCalled();
+    window.history.replaceState(null, "", "/");
+  });
+
+  it("sincroniza no retorno bloqueado e abre Minha assinatura ao liberar", async () => {
+    seedSession();
+    window.history.replaceState(null, "", "/?checkout=retorno#assinatura");
+    authClinicAccess.mockResolvedValueOnce({ ...expiredAccess, canManageSubscription: true }).mockResolvedValue(released);
+    subscriptionCurrent.mockResolvedValue(expiredTrial);
+    subscriptionSync.mockResolvedValue({ ...unpaid, status: "active" });
+    renderWithProviders(<StrictMode><CrmWorkspace /></StrictMode>);
+    expect(await screen.findByRole("button", { name: "Minha assinatura" })).toHaveAttribute("aria-current", "page");
+    expect(window.location.search).toBe("");
+    expect(window.location.hash).toBe("");
+    expect(subscriptionSync).toHaveBeenCalledTimes(1);
   });
 
   it("permite sair sem expor o CRM se a verificação estiver indisponível", async () => {

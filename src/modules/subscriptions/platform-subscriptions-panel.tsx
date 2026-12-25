@@ -88,6 +88,7 @@ function statusBadge(item: PlatformSubscriptionItem) {
   if (item.status === "trialing" && item.trialManagement?.action === "reactivate") {
     return { label: "Teste vencido", tone: "warning" } as const;
   }
+  if (item.stripeTrial) return { label: "Teste com cartão", tone: "success" } as const;
   return lookup(subscriptionStatuses, item.status, unknownStatus);
 }
 
@@ -156,7 +157,7 @@ function SubscriptionDetails({ item, onClose, opener, onResult, userId }: {
         <dl className={styles.milestones}>
           {pending ? <>
             <div><dt>Início da inscrição</dt><dd><DateValue value={item.signupCreatedAt} withTime/></dd></div>
-            <div><dt>Pagamento registrado</dt><dd><DateValue value={item.recordedAt} withTime/></dd></div>
+            <div><dt>Contratação confirmada</dt><dd><DateValue value={item.recordedAt} withTime/></dd></div>
             <div><dt>Último envio bem-sucedido</dt><dd><DateValue value={item.invitationSentAt} withTime/></dd></div>
             <div><dt>Validade do convite</dt><dd><DateValue value={item.invitationExpiresAt} withTime/></dd></div>
             <div><dt>Status do convite</dt><dd>{invitation ? <Badge {...invitation}/> : <span className={styles.muted}>Não informado</span>}</dd></div>

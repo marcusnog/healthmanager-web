@@ -7,7 +7,7 @@ export type PlatformSubscriptionItem = {
     id: string;
     stage: string;
     /**
-     * Recorded payment timestamp for pending rows (signup creation fallback), or subscription creation timestamp for registered rows.
+     * Recorded contract confirmation (payment or card trial start) timestamp for pending rows (signup creation fallback), or subscription creation timestamp for registered rows.
      */
     recordedAt: string;
     plan: string;
@@ -31,5 +31,9 @@ export type PlatformSubscriptionItem = {
      * Stored invitation expiration timestamp for pending rows; null when absent or registered.
      */
     invitationExpiresAt?: string | null;
+    /**
+     * Present only when true: card trial. Never the local test.
+     */
+    stripeTrial?: boolean;
 };
 

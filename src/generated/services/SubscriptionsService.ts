@@ -4,6 +4,8 @@
 /* eslint-disable */
 import type { CurrentSubscriptionResponse } from '../models/CurrentSubscriptionResponse';
 import type { SubscriptionAvailabilityResponse } from '../models/SubscriptionAvailabilityResponse';
+import type { SubscriptionCheckoutRequest } from '../models/SubscriptionCheckoutRequest';
+import type { SubscriptionCheckoutResponse } from '../models/SubscriptionCheckoutResponse';
 import type { SubscriptionCompleteRequest } from '../models/SubscriptionCompleteRequest';
 import type { SubscriptionPortalResponse } from '../models/SubscriptionPortalResponse';
 import type { SubscriptionResendRequest } from '../models/SubscriptionResendRequest';
@@ -37,10 +39,12 @@ export class SubscriptionsService {
             body: requestBody,
             mediaType: 'application/json',
             errors: {
-                400: `Invalid signup`,
-                404: `Disabled signup`,
-                409: `Conflict`,
+                400: `Invalid signup, expectedAmountCents diverging or absent in live, or expectedTrialDays absent in live`,
+                404: `Billing off or sales paused`,
+                409: `Trial conditions changed (code trial_changed)`,
                 429: `Too Many Requests`,
+                502: `Invalid provider response or provider failure`,
+                504: `Provider timeout`,
             },
         });
     }
@@ -59,7 +63,7 @@ export class SubscriptionsService {
             mediaType: 'application/json',
             errors: {
                 400: `Invalid request`,
-                404: `Disabled sandbox`,
+                404: `Billing off`,
                 409: `Conflict`,
                 429: `Too Many Requests`,
             },
@@ -80,7 +84,7 @@ export class SubscriptionsService {
             mediaType: 'application/json',
             errors: {
                 400: `Invalid request`,
-                404: `Disabled sandbox`,
+                404: `Billing off`,
                 429: `Too Many Requests`,
             },
         });
@@ -110,7 +114,7 @@ export class SubscriptionsService {
             errors: {
                 401: `Unauthorized`,
                 403: `Forbidden`,
-                404: `Disabled sandbox`,
+                404: `Billing off`,
                 409: `Concurrent subscription update`,
                 429: `Too Many Requests`,
                 502: `Invalid subscription state or provider failure`,
@@ -129,6 +133,36 @@ export class SubscriptionsService {
             errors: {
                 401: `Unauthorized`,
                 403: `Forbidden`,
+                404: `Billing off or subscription not found`,
+                429: `Too Many Requests`,
+                502: `Invalid provider response or provider failure`,
+                504: `Provider timeout`,
+            },
+        });
+    }
+    /**
+     * Only while new contracts are accepted. Clinic Admin starts a Stripe checkout for the authenticated clinic (local trial, canceled or incomplete_expired subscription), with a card trial when entitled or immediate charge otherwise. Also allowed with an expired local trial. Never cached.
+     * @param requestBody
+     * @returns SubscriptionCheckoutResponse OK
+     * @throws ApiError
+     */
+    public static subscriptionCheckout(
+        requestBody: SubscriptionCheckoutRequest,
+    ): CancelablePromise<SubscriptionCheckoutResponse> {
+        return __request(OpenAPI, {
+            method: 'POST',
+            url: '/subscriptions/checkout',
+            body: requestBody,
+            mediaType: 'application/json',
+            errors: {
+                400: `Invalid body, expectedAmountCents or expectedTrialDays absent in live or unauthorized Staging e-mail`,
+                401: `Unauthorized`,
+                403: `Forbidden`,
+                404: `Billing off or sales paused`,
+                409: `Clinic not eligible, diverging expectedAmountCents, checkout in progress, payment in confirmation or review, or concurrent update, or trial conditions changed (code trial_changed)`,
+                429: `Too Many Requests`,
+                502: `Invalid provider response or provider failure`,
+                504: `Provider timeout`,
             },
         });
     }
@@ -150,6 +184,10 @@ export class SubscriptionsService {
             },
             body: requestBody,
             mediaType: 'application/json',
+            errors: {
+                401: `Invalid signature or mode`,
+                404: `Billing off`,
+            },
         });
     }
 }

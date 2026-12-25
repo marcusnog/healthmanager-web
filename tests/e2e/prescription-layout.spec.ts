@@ -11,6 +11,9 @@ for (const width of [1130, 390]) {
     const record = { id: "record-1", appointmentId: "appointment-1", patientId: "patient-1", doctorId: "doctor-1", status: "Draft", content: "Evolução" };
     await page.route("**/backend/**", async route => {
       const path = new URL(route.request().url()).pathname.replace("/backend", "");
+      if (path === "/auth/clinic-access") {
+        return route.fulfill({ json: { blocked: false, checkedAt: new Date().toISOString(), trialEndsAt: null } });
+      }
       const items = path === "/patients" ? [{ id: "patient-1", name: "Paciente teste" }]
         : path === "/products" ? Array.from({ length: 30 }, (_, i) => ({ id: `product-${i}`, name: `PRODUTO(NOMEEXTREMAMENTELONGOSEMESPACOS) ${i} 10MG`, isActive: true, applicationCount: 1, price: 120 })) : [];
       const data = path.endsWith("/clinical-records") ? [record] : path.endsWith("/clinical-record") ? record

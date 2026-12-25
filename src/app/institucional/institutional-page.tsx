@@ -10,8 +10,9 @@ import { BeforeAfter, ContactLink, DemoBand, Faq, Features, FinalCta, Footer, He
 import { ClinicDemo } from "./clinic-demo";
 import catalog from "./plan-catalog.json";
 
-import { subscriptionAvailability } from "@/services/subscriptions-api";
+import { subscriptionAvailability, type SubscriptionAvailability } from "@/services/subscriptions-api";
 import { SubscriptionSignupDialog } from "./subscription-signup-dialog";
+import { daysLabel } from "@/lib/trial-offer";
 
 import { SubscriptionResendForm } from "./subscription-resend-form";
 import { Brand } from "./institutional-brand";
@@ -26,6 +27,11 @@ const planDetails = {
 const plans = (Object.keys(catalog.plans) as PlanId[]).map(id => ({ id, ...catalog.plans[id], ...planDetails[id] }));
 
 const currency = (amount: number) => amount.toLocaleString("pt-BR", { style: "currency", currency: "BRL", minimumFractionDigits: amount % 1 === 0 ? 0 : 2 });
+const trialQuestion = (days: number, live: boolean) => ({
+  question: "Como funciona o teste gratuito?",
+  answer: `Na primeira contratação, você usa o plano por ${daysLabel(days)} sem pagar. O cartão é cadastrado no início e a primeira cobrança ocorre ao fim do teste. Se cancelar antes, nada é cobrado.${live ? "" : " Neste ambiente de teste da Stripe, não há cobrança real."}`,
+});
+
 type Plan = (typeof plans)[number];
 const links = [["Funcionalidades", "recursos"], ["Especialidades", "especialidades"], ["Planos", "planos"], ["Perguntas", "duvidas"]] as const;
 
@@ -44,7 +50,8 @@ export function InstitutionalPage() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [selectedPlan, setSelectedPlan] = useState<Plan | null>(null);
   const [demoVersion, setDemoVersion] = useState(0);
-  const [signupEnabled, setSignupEnabled] = useState(false);
+  // undefined: ainda consultando; null: sem resposta.
+  const [availability, setAvailability] = useState<SubscriptionAvailability | null>();
   const [signupPlan, setSignupPlan] = useState<Plan | null>(null);
   const returnStatus = useSyncExternalStore(subscribeToLocation, subscriptionReturnStatus, () => null);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -53,15 +60,21 @@ export function InstitutionalPage() {
   const priceFor = (plan: Plan) => annual ? plan.annualCents / 1200 : plan.monthlyCents / 100;
 
   const billingCycle = annual ? "annual" : "monthly";
+  const mode = availability?.registrationByEmail ? availability.mode : undefined;
+  const signupEnabled = mode !== undefined && availability?.enabled === true;
+  const salesPaused = mode !== undefined && !signupEnabled;
+  const live = availability?.mode === "live";
+  const trialDays = signupEnabled ? availability?.trialDays ?? 0 : 0;
   const hasContact = whatsappLink(contactMessages.general) !== null;
+  const contactPlans = hasContact && !signupEnabled && !salesPaused;
 
   useEffect(() => {
     let mounted = true;
     const controller = new AbortController();
     const timeout = window.setTimeout(() => controller.abort(), 5_000);
     const request = window.location.protocol === "file:" ? Promise.resolve(null) : subscriptionAvailability(controller.signal);
-    void request.then(value => { if (mounted && value?.enabled && value.registrationByEmail) setSignupEnabled(true); })
-      .catch(() => { /* Keep only the demo when the sandbox cannot be reached. */ })
+    void request.then(value => { if (mounted) setAvailability(value); })
+      .catch(() => { if (mounted) setAvailability(null); /* Keep only the demo when billing cannot be reached. */ })
       .finally(() => { window.clearTimeout(timeout); });
     return () => { mounted = false; controller.abort(); window.clearTimeout(timeout); };
   }, []);
@@ -126,7 +139,8 @@ export function InstitutionalPage() {
     </header>
 
     <main>
-      {returnStatus === "sucesso" && signupEnabled && (<section className={styles.subscriptionReturn} aria-label="Próxima etapa da assinatura"><div className={styles.subscriptionNotice} role="status"><div><strong>Verifique seu e-mail para concluir o cadastro</strong><p>A liberação depende da confirmação do pagamento. Se elegível, você poderá receber um convite por e-mail com validade de 24 horas. Confira a caixa de entrada e o spam.</p></div><Link href="/" className={styles.secondary}>Já concluiu? Entrar <Icon name="arrow" size={17}/></Link></div><SubscriptionResendForm compact/></section>)}
+      {returnStatus === "sucesso" && mode && (<section className={styles.subscriptionReturn} aria-label="Próxima etapa da assinatura"><div className={styles.subscriptionNotice} role="status"><div><strong>Verifique seu e-mail para concluir o cadastro</strong><p>Recebida a confirmação da Stripe, enviaremos o convite para cadastrar a clínica. Ele vale por 24 horas. Confira a caixa de entrada e o spam.</p></div><Link href="/" className={styles.secondary}>Já concluiu? Entrar <Icon name="arrow" size={17}/></Link></div><SubscriptionResendForm compact/></section>)}
+      {returnStatus === "cancelada" && salesPaused && <div className={styles.subscriptionNotice} role="status"><div><strong>Checkout cancelado</strong><p>Novas contratações estão pausadas. Não é possível retomar o pagamento agora.</p></div></div>}
       {returnStatus === "cancelada" && signupEnabled && <div className={styles.subscriptionNotice} role="status"><div><strong>Checkout cancelado</strong><p>Para retomar, use o mesmo e-mail, plano e ciclo. Se não for possível reabrir o checkout, finalize a janela da Stripe já aberta ou aguarde a expiração da sessão anterior.</p></div><a href="#planos" className={styles.secondary}>Retomar assinatura <Icon name="arrow" size={17}/></a></div>}
       <Hero onOpenDemo={() => openDemo()}/>
       <Problems/>
@@ -140,7 +154,8 @@ export function InstitutionalPage() {
       <section id="planos" className={landing.section} aria-labelledby="plans-title">
         <div className={landing.container}>
           <h2 id="plans-title">Planos para cada fase da sua clínica</h2>
-          {signupEnabled && <p className={styles.planRecovery}>Já assinou e precisa concluir o cadastro? <Link href="/institucional/cadastro">Recuperar convite de cadastro <Icon name="arrow" size={16}/></Link></p>}
+          {salesPaused && <p className={styles.salesPaused} role="status">Novas contratações estão pausadas.</p>}
+          {mode && <p className={styles.planRecovery}>Já assinou e precisa concluir o cadastro? <Link href="/institucional/cadastro">Recuperar convite de cadastro <Icon name="arrow" size={16}/></Link></p>}
           <fieldset className={styles.billing}><legend className={styles.srOnly}>Periodicidade de cobrança</legend>
             <button type="button" aria-pressed={!annual} className={!annual ? styles.billingActive : ""} onClick={() => setAnnual(false)}>Mensal</button>
             <button type="button" aria-pressed={annual} className={annual ? styles.billingActive : ""} onClick={() => setAnnual(true)}>Anual <span>-{catalog.annualDiscountPercent}%</span></button>
@@ -151,22 +166,27 @@ export function InstitutionalPage() {
               <h3>{plan.name}</h3><p className={styles.planAudience}>{plan.audience}</p>
               <div className={styles.price} aria-live="polite"><strong>{currency(priceFor(plan))}</strong><span>/mês</span></div>
               <p className={styles.billingDetail}>{annual ? `${currency(plan.annualCents / 100)} a cada 12 meses` : "Cobrança mensal"}</p>
-              {!signupEnabled && <ContactLink className={plan.recommended ? styles.primary : styles.secondary} message={contactMessages.plan(plan.name, annual ? "anual" : "mensal")}>Contratar o {plan.name}</ContactLink>}
-              <button type="button" className={plan.recommended && !signupEnabled && !hasContact ? styles.primary : hasContact && !signupEnabled ? styles.planDemo : styles.secondary} onClick={() => openDemo(plan)}>Conhecer {plan.name} <Icon name="arrow" size={18}/></button>
-              {signupEnabled && <button className={styles.signupButton} type="button" onClick={() => setSignupPlan(plan)}>Assinar {plan.name} <Icon name="arrow" size={17}/></button>}
+              {contactPlans && <ContactLink className={plan.recommended ? styles.primary : styles.secondary} message={contactMessages.plan(plan.name, annual ? "anual" : "mensal")}>Contratar o {plan.name}</ContactLink>}
+              <button type="button" className={plan.recommended && !signupEnabled && !hasContact ? styles.primary : contactPlans ? styles.planDemo : styles.secondary} onClick={() => openDemo(plan)}>Conhecer {plan.name} <Icon name="arrow" size={18}/></button>
+              {trialDays > 0 && <p className={styles.trialOffer}><strong>{daysLabel(trialDays)} grátis.</strong> Depois, {annual ? `${currency(plan.annualCents / 100)} por ano` : `${currency(plan.monthlyCents / 100)} por mês`}.</p>}
+              {signupEnabled && <button className={styles.signupButton} type="button" onClick={() => setSignupPlan(plan)}>{trialDays > 0 ? `Testar ${plan.name} por ${daysLabel(trialDays)}` : `Assinar ${plan.name}`} <Icon name="arrow" size={17}/></button>}
 
               <p className={styles.planDescription}>{plan.description}</p>
               <ul>{plan.features.map(feature => <li key={feature}><Icon name="check" size={17}/>{feature}</li>)}</ul>
             </article>)}
           </div>
           <p className={styles.pricingNote}>Preço por clínica. Recepção e administração não contam no limite de profissionais.{hasContact && " Para mais de 10 profissionais, fale com a nossa equipe."}</p>
-          {signupEnabled && <p className={styles.testCheckoutNote}>Ambiente de teste da Stripe. Não há cobrança real. Após a confirmação, você receberá um convite para cadastrar a clínica.</p>}
+          {signupEnabled && <p className={styles.testCheckoutNote}>{trialDays > 0 ? (live
+            ? `Teste gratuito para a primeira contratação. O cartão é obrigatório e a cobrança é automática ao fim dos ${daysLabel(trialDays)}, renovada até o cancelamento.`
+            : "Ambiente de teste da Stripe. Não há cobrança real. O teste gratuito vale para a primeira contratação.") : live
+            ? "Cobrança real no cartão, renovada automaticamente até o cancelamento. Após a confirmação, você receberá um convite para cadastrar a clínica."
+            : "Ambiente de teste da Stripe. Não há cobrança real. Após a confirmação, você receberá um convite para cadastrar a clínica."}</p>}
 
         </div>
       </section>
 
       <PlanComparison/>
-      <Faq/>
+      <Faq extra={trialDays > 0 ? [trialQuestion(trialDays, live)] : []}/>
       <FinalCta onOpenDemo={() => openDemo()}/>
     </main>
     <Footer/>
@@ -187,7 +207,7 @@ export function InstitutionalPage() {
         <div className={styles.demoNext}><p>Gostou do que viu?</p><div className={landing.actions}><a href="#planos" className={styles.primary} onClick={() => { dialog.current?.close(); setActive("planos"); }}>Ver planos</a><ContactLink message={contactMessages.demo}/></div></div>
       </div>
     </dialog>
-    {signupPlan && signupEnabled && <SubscriptionSignupDialog plan={signupPlan.id} planName={signupPlan.name} cycle={billingCycle} priceLabel={annual ? `${currency(signupPlan.annualCents / 100)} por ano` : `${currency(signupPlan.monthlyCents / 100)}/mês`} onClose={() => setSignupPlan(null)}/>}
+    {signupPlan && signupEnabled && <SubscriptionSignupDialog mode={mode} offerTrialDays={trialDays} amountCents={annual ? signupPlan.annualCents : signupPlan.monthlyCents} plan={signupPlan.id} planName={signupPlan.name} cycle={billingCycle} priceLabel={annual ? `${currency(signupPlan.annualCents / 100)} por ano` : `${currency(signupPlan.monthlyCents / 100)}/mês`} onClose={() => setSignupPlan(null)}/>}
 
   </div>;
 }

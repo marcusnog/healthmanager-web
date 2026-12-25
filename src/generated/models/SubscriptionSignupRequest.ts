@@ -7,6 +7,14 @@ export type SubscriptionSignupRequest = {
     adminEmail: string;
     plan: SubscriptionSignupRequest.plan;
     cycle: SubscriptionSignupRequest.cycle;
+    /**
+     * Amount in cents shown to the buyer. Required in live; a value different from the catalogue is rejected.
+     */
+    expectedAmountCents?: number | null;
+    /**
+     * Trial days shown to the buyer, 0 for immediate charge. Required in live; a value different from the applied one returns 409 trial_changed.
+     */
+    expectedTrialDays?: number | null;
 };
 export namespace SubscriptionSignupRequest {
     export enum plan {

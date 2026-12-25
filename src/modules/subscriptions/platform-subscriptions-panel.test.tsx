@@ -371,7 +371,7 @@ describe("painel de assinaturas da plataforma", () => {
     expect(details).toHaveTextContent("Ativa");
     expect(details).toHaveTextContent("Aguardando cadastro");
     expect(within(details).getByText("Início da inscrição").closest("div")).toHaveTextContent("18/12/2026, 23:00");
-    expect(within(details).getByText("Pagamento registrado").closest("div")).toHaveTextContent("20/12/2026, 12:30");
+    expect(within(details).getByText("Contratação confirmada").closest("div")).toHaveTextContent("20/12/2026, 12:30");
     expect(within(details).getByText("Último envio bem-sucedido").closest("div")).toHaveTextContent("20/12/2026, 13:45");
     expect(within(details).getByText("Validade do convite").closest("div")).toHaveTextContent("21/12/2026, 23:15");
     expect(within(details).getByText("Status do convite").closest("div")).toHaveTextContent("Enviado");
@@ -540,5 +540,18 @@ describe("painel de assinaturas da plataforma", () => {
     rerender(<PlatformSubscriptionsPanel userId="platform-2"/>);
     expect(await screen.findByText("Clínica fictícia")).toBeVisible();
     expect(queryClient.getQueryData(["platform-subscriptions", "platform-2", "all", 1, "", "", "", ""])).toMatchObject({ items: [registered] });
+  });
+});
+
+describe("teste com cartão no inventário", () => {
+  it("diferencia o selo do teste com cartão do teste local", async () => {
+    listPlatformSubscriptions.mockResolvedValue({ items: [
+      { ...awaiting, status: "trialing", stripeTrial: true },
+      { ...registered, status: "trialing" },
+    ], totalCount: 2, page: 1, pageSize: 20 });
+    renderWithProviders(<PlatformSubscriptionsPanel userId="platform-1"/>);
+    const table = within(await screen.findByRole("table"));
+    expect(table.getAllByText("Teste com cartão")).toHaveLength(1);
+    expect(table.getAllByText("Em período de teste")).toHaveLength(1);
   });
 });
