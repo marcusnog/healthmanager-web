@@ -83,7 +83,7 @@ export const planComparison = [
   ["Relatórios financeiros", 1],
   ["Produtos e pacotes", 1],
   ["Equipe e permissões", 1],
-  ["Repasses e comissões", 2],
+  ["Repasses e comissões", 1],
   ["Convênios e especialidades", 2],
 ] as const;
 
