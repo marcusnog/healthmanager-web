@@ -48,7 +48,7 @@ O formulário de contato do protótipo precisa de um endpoint público novo no b
 
 - Título, descrição, canonical, Open Graph e Twitter Card em `page.tsx`.
 - Dados estruturados `Organization` e `SoftwareApplication`, sem preço enquanto a venda on-line não estiver ativa.
-- `sitemap.xml` lista apenas `/institucional`.
+- `sitemap.xml` lista `/institucional` e `/privacidade`.
 - Portal do paciente e cadastro por convite usam `noindex`.
 - A raiz do domínio continua sendo o login. Mudar isso depende de decisão comercial.
 
@@ -103,7 +103,7 @@ Definida em 25/12/2026 a partir das páginas oficiais dos concorrentes, a pedido
 ## Pendências
 
 - Bloquear recursos e limite de profissionais por plano no sistema. Hoje isso é só regra comercial.
-- Informar razão social e CNPJ. Redigir política de privacidade e termos de uso com revisão jurídica.
+- Informar o CNPJ e redigir os termos de uso com revisão jurídica.
 - Definir a regra de reembolso nos termos de uso.
 - Escolher entre WhatsApp e formulário com endpoint próprio.
 

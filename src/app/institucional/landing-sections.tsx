@@ -2,6 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { contactMessages, whatsappLink } from "@/config/commercial";
+import { privacyController } from "../privacidade/privacy-controller";
 import { Brand } from "./institutional-brand";
 import { Icon } from "./institutional-icons";
 import * as content from "./landing-content";
@@ -137,6 +138,6 @@ export function Footer() {
       <nav aria-label="Rodapé"><strong>Produto</strong><a href="#recursos">Funcionalidades</a><a href="#especialidades">Especialidades</a><a href="#planos">Planos</a><Link href="/">Entrar no sistema</Link></nav>
       {contact && <div className={styles.footerColumn}><strong>Contato</strong><ContactLink className={styles.footerLink}/></div>}
     </div>
-    <p className={styles.copyright}>© HealthManager</p>
+    <div className={styles.copyright}><span>© HealthManager · {privacyController.legalName}</span><Link href="/privacidade" className={styles.footerLink}>Política de Privacidade</Link></div>
   </div></footer>;
 }

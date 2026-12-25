@@ -86,7 +86,7 @@
 .footerTop strong { font-weight: 600; }
 .footerTop nav a, .footer .footerLink { display: flex; align-items: center; min-height: 32px; color: var(--institutional-muted); }
 .footerTop nav a:hover, .footer .footerLink:hover { color: var(--institutional-brand); }
-.footer .copyright { margin-top: 32px; padding-top: 24px; border-top: 1px solid #e0e2eb; font-size: 12px; }
+.footer .copyright { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 24px; color: var(--institutional-muted); margin-top: 32px; padding-top: 24px; border-top: 1px solid #e0e2eb; font-size: 12px; }
 
 @media (max-width: 1240px) {
   .hero { grid-template-columns: 1fr; gap: 32px; padding: 56px 40px; }

@@ -53,3 +53,13 @@ test("botões de contato abrem o WhatsApp comercial com a mensagem do plano", as
   const href = await page.getByRole("link", { name: /^Contratar o Clínica/ }).getAttribute("href");
   expect(new URL(href!).searchParams.get("text")).toContain("plano Clínica (anual)");
 });
+
+test("rodapé leva à política de privacidade e ela volta para a página", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/institucional");
+  await page.getByRole("link", { name: "Política de Privacidade" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Política de Privacidade" })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await page.getByRole("link", { name: "Voltar ao site" }).click();
+  await expect(page.locator("#hero-title")).toBeVisible();
+});
