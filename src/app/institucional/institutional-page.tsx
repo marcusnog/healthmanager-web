@@ -19,9 +19,9 @@ import { Brand } from "./institutional-brand";
 type PlanId = keyof typeof catalog.plans;
 
 const planDetails = {
-  essencial: { audience: "Consultórios e profissionais autônomos", description: "Organize seu consultório e simplifique sua rotina de atendimentos.", features: ["Agenda e agendamento de consultas", "Cadastro de pacientes", "Prontuário eletrônico", "Portal do paciente"], recommended: false },
-  profissional: { audience: "Clínicas que unem atendimento e gestão", description: "Tenha maior controle sobre sua operação, atendimento e gestão financeira.", features: ["Tudo do Essencial", "Atendimento via WhatsApp", "Contas a pagar e receber", "Relatórios financeiros", "Produtos e pacotes de atendimento"], recommended: true },
-  clinica: { audience: "Equipes com vários profissionais", description: "Centralize a gestão de equipes e operações mais complexas.", features: ["Tudo do Profissional", "Gestão de equipe e permissões", "Agenda de múltiplos profissionais", "Repasses e comissões", "Convênios e especialidades"], recommended: false },
+  essencial: { audience: "Consultórios e profissionais autônomos", description: "Organize seu consultório e simplifique sua rotina de atendimentos.", features: ["1 profissional", "Agenda e agendamento de consultas", "Cadastro de pacientes", "Prontuário eletrônico", "Portal do paciente"], recommended: false },
+  profissional: { audience: "Clínicas que unem atendimento e gestão", description: "Tenha maior controle sobre sua operação, atendimento e gestão financeira.", features: ["Até 3 profissionais", "Tudo do Essencial", "Equipe e permissões", "Atendimento via WhatsApp", "Contas a pagar e receber", "Relatórios financeiros", "Produtos e pacotes de atendimento"], recommended: true },
+  clinica: { audience: "Equipes com vários profissionais", description: "Centralize a gestão de equipes e operações mais complexas.", features: ["Até 10 profissionais", "Tudo do Profissional", "Repasses e comissões", "Convênios e especialidades"], recommended: false },
 } as const;
 const plans = (Object.keys(catalog.plans) as PlanId[]).map(id => ({ id, ...catalog.plans[id], ...planDetails[id] }));
 
@@ -159,7 +159,7 @@ export function InstitutionalPage() {
               <ul>{plan.features.map(feature => <li key={feature}><Icon name="check" size={17}/>{feature}</li>)}</ul>
             </article>)}
           </div>
-          <p className={styles.pricingNote}>Planos e valores ilustrativos, sujeitos a definição comercial.{hasContact && !signupEnabled && " A contratação é feita com a nossa equipe."}</p>
+          <p className={styles.pricingNote}>Preço por clínica. Recepção e administração não contam no limite de profissionais.{hasContact && " Para mais de 10 profissionais, fale com a nossa equipe."}</p>
           {signupEnabled && <p className={styles.testCheckoutNote}>Ambiente de teste da Stripe. Não há cobrança real. Após a confirmação, você receberá um convite para cadastrar a clínica.</p>}
 
         </div>

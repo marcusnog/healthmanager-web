@@ -17,7 +17,7 @@ export const metadata: Metadata = {
   twitter: { card: "summary_large_image", title, description, images: [image] },
 };
 
-// Sem preço: os valores ainda são ilustrativos e não devem aparecer como oferta nos buscadores.
+// Sem preço: a venda on-line ainda não está ativa em produção, então os valores não aparecem como oferta nos buscadores.
 const structuredData = {
   "@context": "https://schema.org",
   "@graph": [

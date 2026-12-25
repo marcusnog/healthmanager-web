@@ -47,7 +47,7 @@ O formulário de contato do protótipo precisa de um endpoint público novo no b
 ## SEO
 
 - Título, descrição, canonical, Open Graph e Twitter Card em `page.tsx`.
-- Dados estruturados `Organization` e `SoftwareApplication`, sem preço enquanto os valores forem ilustrativos.
+- Dados estruturados `Organization` e `SoftwareApplication`, sem preço enquanto a venda on-line não estiver ativa.
 - `sitemap.xml` lista apenas `/institucional`.
 - Portal do paciente e cadastro por convite usam `noindex`.
 - A raiz do domínio continua sendo o login. Mudar isso depende de decisão comercial.
@@ -76,13 +76,35 @@ O ramo `feature/continuacao-stripe` altera `institutional-page.tsx`, o CSS e os 
 - mantenha dele o estado `availability`, os avisos de retorno, o texto do teste gratuito e o diálogo de assinatura;
 - mantenha deste ramo as seções e o cabeçalho;
 - leve `questions(illustrative)` e `trialQuestion` para o componente `Faq`;
-- a frase "A contratação é feita com a nossa equipe" só vale com a assinatura desligada.
+- a tabela de planos e a nota de preço deste ramo substituem os textos "ilustrativos".
+
+## Definição comercial
+
+Definida em 25/12/2026 a partir das páginas oficiais dos concorrentes, a pedido do responsável pelo produto. Os valores são os de `SubscriptionCatalog.cs` e não mudaram.
+
+| Plano | Mensal | Anual | Profissionais |
+|-------|--------|-------|---------------|
+| Essencial | R$ 99 | R$ 950,40 | 1 |
+| Profissional | R$ 199 | R$ 1.910,40 | até 3 |
+| Clínica | R$ 399 | R$ 3.830,40 | até 10 |
+
+- Preço por clínica. Recepção e administração não contam no limite. Acima de 10 profissionais, proposta pela equipe.
+- Sem fidelidade no mensal. O anual vale 12 meses. O acesso segue até o fim do período pago.
+- Teste de 7 dias com cartão, já previsto no backend, aparece só com a venda on-line ligada.
+- Suporte pelo WhatsApp comercial.
+
+| Referência (25/12/2026) | Preço publicado |
+|-------------------------|-----------------|
+| [Clínica Experts](https://clinicaexperts.com.br/planos), no anual | R$ 99 (1 usuário), R$ 249 (até 3), R$ 399 (até 10) |
+| [Afya iClinic](https://iclinic.com.br/precos/), por profissional | R$ 99, R$ 129, R$ 169 e R$ 299 |
+| [Ninsaúde](https://www.ninsaude.com/pt-br/precos/), por agenda, 12 meses | R$ 169 (1), R$ 139 (2 a 4), R$ 119 (5 a 10) |
+| [Clinicorp](https://www.clinicorp.com/planos), odontologia | R$ 159,90 e R$ 369,90 |
 
 ## Pendências
 
-- Confirmar os preços e o que muda entre os planos. O sistema ainda não bloqueia recursos por plano.
-- Informar canal de suporte, razão social, política de privacidade e termos de uso.
-- Definir teste, cancelamento, reembolso, fidelidade, formas de pagamento e prazo.
+- Bloquear recursos e limite de profissionais por plano no sistema. Hoje isso é só regra comercial.
+- Informar razão social e CNPJ. Redigir política de privacidade e termos de uso com revisão jurídica.
+- Definir a regra de reembolso nos termos de uso.
 - Escolher entre WhatsApp e formulário com endpoint próprio.
 
 ## Implantação e volta

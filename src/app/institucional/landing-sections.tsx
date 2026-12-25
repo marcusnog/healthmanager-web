@@ -109,7 +109,7 @@ export function PlanComparison() {
     <h2 id="comparison-title">Compare os planos</h2>
     <table className={styles.comparison}>
       <thead><tr><th scope="col">Recurso</th>{names.map(name => <th key={name} scope="col">{name}</th>)}</tr></thead>
-      <tbody>{content.planComparison.map(([feature, firstPlan]) => <tr key={feature}><th scope="row">{feature}</th>{names.map((name, index) => <td key={name}>{index >= firstPlan ? <><Icon name="check" size={18}/><span className={shared.srOnly}>Sim</span></> : "Não"}</td>)}</tr>)}</tbody>
+      <tbody><tr><th scope="row">Profissionais</th>{names.map((name, index) => <td key={name}>{content.planProfessionals[index]}</td>)}</tr>{content.planComparison.map(([feature, firstPlan]) => <tr key={feature}><th scope="row">{feature}</th>{names.map((name, index) => <td key={name}>{index >= firstPlan ? <><Icon name="check" size={18}/><span className={shared.srOnly}>Sim</span></> : "Não"}</td>)}</tr>)}</tbody>
     </table>
   </div></section>;
 }

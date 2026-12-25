@@ -72,6 +72,8 @@ export const securityItems = [
   ["Registro de ações", "Operações importantes ficam registradas para consulta."],
 ] as const;
 
+export const planProfessionals = ["1", "Até 3", "Até 10"] as const;
+
 /** Recurso e o primeiro plano que o inclui (0 = Essencial, 1 = Profissional, 2 = Clínica). */
 export const planComparison = [
   ["Agenda, pacientes e prontuário", 0],
@@ -80,8 +82,7 @@ export const planComparison = [
   ["Contas a pagar e receber", 1],
   ["Relatórios financeiros", 1],
   ["Produtos e pacotes", 1],
-  ["Equipe e permissões", 2],
-  ["Múltiplos profissionais", 2],
+  ["Equipe e permissões", 1],
   ["Repasses e comissões", 2],
   ["Convênios e especialidades", 2],
 ] as const;
@@ -91,8 +92,11 @@ export const questions: { question: string; answer: string; needsContact?: boole
   { question: "Posso testar antes de contratar?", answer: "Sim. A demonstração desta página abre na hora, sem cadastro, com dados fictícios." },
   { question: "Serve para consultório individual?", answer: "Sim. O sistema atende de consultórios individuais a clínicas com vários profissionais." },
   { question: "Minha equipe pode ter acessos diferentes?", answer: "Sim. Há perfis para administração, recepção e profissionais, e você escolhe as telas de cada usuário." },
-  { question: "Como funciona a integração com o WhatsApp?", answer: "As conversas ficam reunidas na tela de atendimento. A clínica precisa de uma conta do WhatsApp Business configurada na Meta." },
+  { question: "Como funciona a integração com o WhatsApp?", answer: "As conversas ficam reunidas na tela de atendimento. A clínica precisa de uma conta do WhatsApp Business configurada na Meta, que pode cobrar pelas mensagens enviadas." },
   { question: "Consigo exportar informações?", answer: "Sim. Os relatórios podem ser exportados em planilha e PDF." },
   { question: "Como trago os dados do meu sistema atual?", answer: "Fale com a nossa equipe. Avaliamos o formato dos seus dados antes da contratação.", needsContact: true },
   { question: "Qual a diferença entre o plano mensal e o anual?", answer: `O anual tem ${catalog.annualDiscountPercent}% de desconto sobre o valor mensal e é cobrado pelos 12 meses.` },
+  { question: "O preço é por profissional?", answer: "Não. O valor é por clínica: 1 profissional no Essencial, até 3 no Profissional e até 10 no Clínica. Recepção e administração não contam nesse limite." },
+  { question: "Existe fidelidade?", answer: "Não no plano mensal, que pode ser cancelado quando você quiser. O anual vale por 12 meses. Nos dois, o acesso continua até o fim do período já pago." },
+  { question: "Como funciona o suporte?", answer: "O atendimento é feito pela nossa equipe no WhatsApp.", needsContact: true },
 ];
