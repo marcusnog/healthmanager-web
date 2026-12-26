@@ -138,6 +138,6 @@ export function Footer() {
       <nav aria-label="Rodapé"><strong>Produto</strong><a href="#recursos">Funcionalidades</a><a href="#especialidades">Especialidades</a><a href="#planos">Planos</a><Link href="/">Entrar no sistema</Link></nav>
       {contact && <div className={styles.footerColumn}><strong>Contato</strong><ContactLink className={styles.footerLink}/></div>}
     </div>
-    <div className={styles.copyright}><span>© HealthManager · {privacyController.legalName}</span><Link href="/privacidade" className={styles.footerLink}>Política de Privacidade</Link></div>
+    <div className={styles.copyright}><span>© HealthManager · {privacyController.legalName}</span><Link href="/termos" className={styles.footerLink}>Termos de Uso</Link><Link href="/privacidade" className={styles.footerLink}>Política de Privacidade</Link></div>
   </div></footer>;
 }
