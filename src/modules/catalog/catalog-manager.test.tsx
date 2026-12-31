@@ -67,12 +67,16 @@ describe("CatalogManager", () => {
     expect(screen.queryByRole("option", { name: "Produto inativo" })).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Injetável"), { target: { value: "p1" } });
     fireEvent.change(screen.getByLabelText("Vencimento da cobrança"), { target: { value: "2027-01-15" } });
+    fireEvent.change(screen.getByLabelText(/Quantidade/), { target: { value: "0" } });
+    expect(screen.getByRole("button", { name: "Confirmar venda" })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText(/Quantidade/), { target: { value: "3" } });
+    expect(screen.getByText(/270,00/)).toBeVisible();
 
     fireEvent.click(screen.getByRole("button", { name: "Confirmar venda" }));
     expect(await screen.findByRole("alert")).toBeVisible();
     expect(screen.getByText(/confira Contas a receber/)).toBeVisible();
     expect(sellInjectable).toHaveBeenNthCalledWith(1, "pt1", {
-      productId: "p1", dueDate: "2027-01-15", saleId: expect.stringMatching(/^[0-9a-f-]{36}$/), expectedPrice: 90, expectedApplicationCount: 1,
+      productId: "p1", dueDate: "2027-01-15", saleId: expect.stringMatching(/^[0-9a-f-]{36}$/), expectedPrice: 90, expectedApplicationCount: 1, quantity: 3,
     });
     fireEvent.click(screen.getByRole("button", { name: "Confirmar venda" }));
     expect(await screen.findByText(/Venda registrada/)).toBeVisible();

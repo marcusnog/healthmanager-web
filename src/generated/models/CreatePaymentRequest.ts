@@ -3,6 +3,8 @@
 /* tslint:disable */
 /* eslint-disable */
 export type CreatePaymentRequest = {
+    patientId?: string | null;
+    creditAmount?: number;
     receivableId: string;
     amount: number;
     paymentMethod: string;

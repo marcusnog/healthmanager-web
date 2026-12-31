@@ -3,6 +3,8 @@
 /* tslint:disable */
 /* eslint-disable */
 export type PaymentResponse = {
+    creditRemaining?: number | null;
+    creditApplied?: number;
     id?: string;
     receivableId?: string;
     amount?: number;

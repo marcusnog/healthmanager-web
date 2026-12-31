@@ -3,6 +3,7 @@
 /* tslint:disable */
 /* eslint-disable */
 export type CreateManualReceivableRequest = {
+    generateCredit?: boolean;
     amount: number;
     description?: string;
     dueDate?: string;

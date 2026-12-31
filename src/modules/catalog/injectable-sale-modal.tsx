@@ -29,6 +29,8 @@ function InjectableSaleModal({ today, onClose, onSold }: { today?: string; onClo
   const queryClient = useQueryClient();
   const [patient, setPatient] = useState<PatientResponse | null>(null);
   const [productId, setProductId] = useState("");
+  const [quantityInput, setQuantityInput] = useState("1");
+  const quantity = Number(quantityInput);
   const [dueDate, setDueDate] = useState(() => today ?? new Date().toLocaleDateString("sv-SE"));
   const saleId = useRef<string | null>(null);
   const productsQuery = useQuery({
@@ -43,9 +45,12 @@ function InjectableSaleModal({ today, onClose, onSold }: { today?: string; onClo
   });
   const products = productsQuery.data ?? [];
   const product = products.find(item => item.id === productId);
+  const maxQuantity = Math.floor(2147483647 / (product?.applicationCount ?? 1));
+  const validQuantity = Number.isInteger(quantity) && quantity > 0 && quantity <= maxQuantity;
   const saleDetails: SaleDetails | null = patient?.id && product?.id && dueDate &&
-    typeof product.price === "number" && typeof product.applicationCount === "number"
-    ? { patientId: patient.id, productId: product.id, dueDate, expectedPrice: product.price, expectedApplicationCount: product.applicationCount }
+    typeof product.price === "number" && typeof product.applicationCount === "number" &&
+    validQuantity
+    ? { patientId: patient.id, productId: product.id, dueDate, quantity, expectedPrice: product.price, expectedApplicationCount: product.applicationCount }
     : null;
   const sale = useMutation({
     mutationFn: ({ patientId, ...request }: SaleDetails) => {
@@ -92,9 +97,14 @@ function InjectableSaleModal({ today, onClose, onSold }: { today?: string; onClo
         {productsQuery.isLoading && <p role="status" className="text-sm text-[var(--muted)]">Carregando produtos...</p>}
         {productsQuery.isError && <p role="alert" className="text-sm text-[var(--danger)]">Não foi possível carregar os produtos.</p>}
         {productsQuery.isSuccess && products.length === 0 && <p className="text-sm text-[var(--muted)]">Nenhum produto ativo no catálogo.</p>}
-        {product && <dl className="grid grid-cols-2 gap-3 rounded-md border border-[var(--border)] p-3 text-sm">
-          <div><dt className="text-[var(--muted)]">Valor da cobrança</dt><dd className="font-semibold">{formatCurrency(product.price ?? 0)}</dd></div>
-          <div><dt className="text-[var(--muted)]">Aplicações incluídas</dt><dd className="font-semibold">{product.applicationCount}</dd></div>
+        {product && <label><span className="label">Quantidade</span>
+          <input className="input-field" type="number" min={1} step={1} max={maxQuantity}
+            required value={quantityInput} onChange={event => setQuantityInput(event.target.value)} />
+          <span className="text-xs text-[var(--muted)]">Cada unidade inclui {product.applicationCount} {product.applicationCount === 1 ? "aplicação" : "aplicações"} por {formatCurrency(product.price ?? 0)}.</span>
+        </label>}
+        {product && <dl aria-live="polite" className="grid grid-cols-2 gap-3 rounded-md border border-[var(--border)] p-3 text-sm">
+          <div><dt className="text-[var(--muted)]">Valor da cobrança</dt><dd className="font-semibold">{validQuantity ? formatCurrency((product.price ?? 0) * quantity) : "—"}</dd></div>
+          <div><dt className="text-[var(--muted)]">Aplicações incluídas</dt><dd className="font-semibold">{validQuantity ? (product.applicationCount ?? 0) * quantity : "—"}</dd></div>
         </dl>}
         <label><span className="label">Vencimento da cobrança</span>
           <input className="input-field" type="date" required value={dueDate} onChange={event => setDueDate(event.target.value)} />

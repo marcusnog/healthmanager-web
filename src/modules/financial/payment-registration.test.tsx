@@ -10,7 +10,10 @@ vi.mock("@/services/api", async (importOriginal) => ({
   professionalSettlementsList: vi.fn().mockResolvedValue([]),
 }));
 
-beforeEach(() => vi.mocked(professionalSettlementsList).mockResolvedValue([]));
+beforeEach(() => {
+  vi.mocked(professionalSettlementsList).mockResolvedValue([]);
+  vi.spyOn(DefaultService, "patientCredit").mockResolvedValue(0);
+});
 
 const initialPatients = Array.from({ length: 100 }, (_, index) => ({
   id: `patient-${index + 1}`, name: `Paciente ${String(index + 1).padStart(3, "0")}`,
@@ -18,6 +21,41 @@ const initialPatients = Array.from({ length: 100 }, (_, index) => ({
 const lastPatient = { id: "patient-101", name: "Zélia Teste" };
 
 afterEach(() => vi.restoreAllMocks());
+
+it("gera crédito só quando solicitado em um recebimento sem consulta", async () => {
+  const manual = vi.spyOn(DefaultService, "receivablesManual").mockResolvedValue({});
+  renderOverview();
+  fireEvent.click(screen.getByRole("button", { name: "+ Registrar pagamento" }));
+  fireEvent.change(screen.getByRole("combobox", { name: "Paciente" }), { target: { value: "Paciente 001" } });
+  fireEvent.click(await screen.findByRole("button", { name: /Paciente 001/ }));
+  const checkbox = screen.getByLabelText("Gerar crédito para o paciente");
+  expect(checkbox).not.toBeChecked();
+  fireEvent.click(checkbox);
+  fireEvent.change(screen.getByLabelText("Valor"), { target: { value: "60" } });
+  fireEvent.click(screen.getByRole("button", { name: "Confirmar pagamento" }));
+  await waitFor(() => expect(manual).toHaveBeenCalledWith(expect.objectContaining({ patientId: "patient-1", amount: 60, generateCredit: true })));
+});
+
+it.each([[60, 190], [300, 0]])("oferece o crédito de %i sem lançar o valor duas vezes", async (balance, cash) => {
+  vi.mocked(DefaultService.patientCredit).mockResolvedValue(balance);
+  const linked = vi.spyOn(DefaultService, "paymentsCreate").mockResolvedValue({});
+  renderOverview([], undefined, [{ id: "account", appointmentId: "appointment", patientId: lastPatient.id, patientName: lastPatient.name, status: "Pending", outstandingAmount: 250 }]);
+  fireEvent.click(screen.getByRole("button", { name: "Registrar pagamento" }));
+  const checkbox = await screen.findByRole("checkbox", { name: /Usar .* nesta consulta/ });
+  expect(checkbox).not.toBeChecked();
+  expect(screen.getByLabelText("Valor")).toHaveValue(250);
+  fireEvent.click(checkbox);
+  fireEvent.click(checkbox);
+  expect(screen.getByLabelText("Valor")).toHaveValue(250);
+  fireEvent.click(checkbox);
+  if (cash) expect(screen.getByLabelText("Valor a receber agora")).toHaveValue(cash);
+  else expect(screen.queryByLabelText("Forma de pagamento")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: cash ? "Confirmar pagamento" : "Confirmar abatimento" }));
+  await waitFor(() => expect(linked).toHaveBeenCalledWith(expect.objectContaining({
+    patientId: lastPatient.id, amount: cash, creditAmount: 250 - cash, receivableId: "account",
+  })));
+  expect(await screen.findByText("Crédito aplicado e saldo atualizado.")).toBeVisible();
+});
 
 it("busca a 101ª paciente pelo nome e registra o pagamento avulso no cadastro dela", async () => {
   const clinicPatients = [...initialPatients, lastPatient];

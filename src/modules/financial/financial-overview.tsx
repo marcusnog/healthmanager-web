@@ -49,8 +49,14 @@ const TAB_VIEW_PERM: Record<Tab, string> = {
   intents: Permissions.FinanceReceivablesView,
 };
 
+function paymentMethodLabel(payment: PaymentResponse) {
+  if (payment.creditApplied) return "Abatimento de crédito";
+  if (payment.creditRemaining != null) return "Adiantamento · " + payment.paymentMethod;
+  return payment.paymentMethod;
+}
+
 const paymentSchema = z.object({
-  amount: z.coerce.number().positive("Informe um valor valido."),
+  amount: z.coerce.number().nonnegative("Informe um valor válido."),
   paymentMethod: z.enum(["Cash", "Pix", "CreditCard", "DebitCard", "Insurance"]),
   paidAt: z.string().min(1, "Informe a data do pagamento."),
   destinationBank: z.string().max(100).optional(),
@@ -241,6 +247,21 @@ export function FinancialOverview({
   const [selectedPatient, setSelectedPatient] = useState<PatientResponse | null>(null);
   const selectedPatientId = selectedPatient?.id;
   const [selectedPatientReceivable, setSelectedPatientReceivable] = useState<ReceivableResponse | undefined>(undefined);
+  const [generateCredit, setGenerateCredit] = useState(false);
+  const [creditAmount, setCreditAmount] = useState(0);
+  const patientCredit = useQuery({
+    queryKey: ["patient-credit", selectedPatientId],
+    queryFn: () => DefaultService.patientCredit(selectedPatientId!),
+    enabled: showReceivableRegister && canManageReceivables && !!selectedPatientId,
+    staleTime: 0,
+    retry: false,
+  });
+  const outstanding = selectedPatientReceivable?.outstandingAmount ?? 0;
+  const usableCredit = selectedPatientReceivable?.appointmentId ? Math.min(patientCredit.data ?? 0, outstanding) : 0;
+  const creditChanged = creditAmount > 0 && (creditAmount !== usableCredit || patientCredit.isError);
+  const checkingCredit = !!selectedPatientReceivable?.appointmentId && patientCredit.isFetching;
+  const cashDue = Number((outstanding - creditAmount).toFixed(2));
+  const creditCoversBalance = creditAmount > 0 && cashDue === 0;
   const [feedback, setFeedback] = useState<string | null>(null);
   const [showCheckoutModal, setShowCheckoutModal] = useState(false);
   const [checkoutReceivable, setCheckoutReceivable] = useState<ReceivableResponse | null>(null);
@@ -262,6 +283,7 @@ export function FinancialOverview({
     register: registerPayment,
     handleSubmit: handlePaymentSubmit,
     reset: resetPayment,
+    setValue: setPaymentValue,
     formState: { errors: paymentErrors },
   } = useForm<PaymentFormInput, undefined, PaymentFormValues>({
     resolver: zodResolver(paymentSchema),
@@ -293,7 +315,15 @@ export function FinancialOverview({
     defaultValues: { receivableId: "", amount: 50, idempotencyKey: "" },
   });
 
+  function selectAccount(account?: ReceivableResponse) {
+    setSelectedPatientReceivable(account);
+    setGenerateCredit(false);
+    setCreditAmount(0);
+    setPaymentValue("amount", account?.outstandingAmount ?? 50);
+  }
+
   const invalidateFinancial = () => Promise.all([
+    queryClient.invalidateQueries({ queryKey: ["patient-credit"] }),
     queryClient.invalidateQueries({ queryKey: ["receivables"] }),
     queryClient.invalidateQueries({ queryKey: ["appointment-receivables"] }),
     queryClient.invalidateQueries({ queryKey: ["professional-settlements"] }),
@@ -321,7 +351,10 @@ export function FinancialOverview({
 
   const deletePayment = (payment: PaymentResponse) => {
     if (!payment.id || !canManageReceivables) return;
-    if (!window.confirm(`Excluir o pagamento de ${formatCurrency(payment.amount ?? 0)}? O saldo sera recalculado. Esta acao nao realiza estorno bancario.`)) return;
+    const question = payment.creditApplied
+      ? `Desfazer o abatimento de ${formatCurrency(payment.creditApplied)}? O crédito voltará ao paciente.`
+      : `Excluir o pagamento de ${formatCurrency(payment.amount ?? 0)}? O saldo sera recalculado. Esta acao nao realiza estorno bancario.`;
+    if (!window.confirm(question)) return;
     setFeedback(null);
     deletePaymentMutation.mutate(payment.id);
   };
@@ -329,28 +362,36 @@ export function FinancialOverview({
   const registerPaymentMutation = useMutation({
     mutationFn: async ({ receivableId, values }: { receivableId?: string; values: PaymentFormValues }) =>
       receivableId ? DefaultService.paymentsCreate({
+        ...(creditAmount > 0 ? { patientId: selectedPatientId, creditAmount } : {}),
         receivableId, amount: values.amount, paymentMethod: values.paymentMethod,
         paidAt: new Date(values.paidAt).toISOString(), destinationBank: values.destinationBank || undefined, fundsRecipient: (values.paymentMethod === "CreditCard" || values.paymentMethod === "DebitCard" ? "Owner" : values.fundsRecipient) as CreatePaymentRequest.fundsRecipient, notes: values.notes || undefined,
       }) : DefaultService.receivablesManual({
+        ...(generateCredit ? { generateCredit: true } : {}),
         patientId: selectedPatientId, amount: values.amount, description: "Pagamento sem consulta",
         paymentMethod: values.paymentMethod, paidAt: new Date(values.paidAt).toISOString(),
         destinationBank: values.destinationBank || undefined, fundsRecipient: values.fundsRecipient as CreatePaymentRequest.fundsRecipient, notes: values.notes || undefined,
       }),
     onSuccess: async () => {
-      setFeedback("Pagamento registrado com sucesso.");
+      setFeedback(generateCredit ? "Crédito registrado para o paciente." : creditAmount > 0 ? "Crédito aplicado e saldo atualizado." : "Pagamento registrado com sucesso.");
       setShowReceivableRegister(false);
-      setSelectedPatientReceivable(undefined);
+      selectAccount();
       setSelectedPatient(null);
       resetPayment({ amount: 50, paymentMethod: "Pix", paidAt: new Date().toISOString().slice(0, 16), destinationBank: "", fundsRecipient: "Clinic", notes: "" });
       await invalidateFinancial();
     },
-    onError: () => setFeedback("Nao foi possivel registrar o pagamento agora."),
+    onError: error => {
+      setFeedback(apiErrorMessage(error, "Não foi possível registrar o pagamento agora."));
+      if (creditAmount > 0) {
+        selectAccount(selectedPatientReceivable);
+        void invalidateFinancial();
+      }
+    },
   });
 
   const onPaymentFormSubmit = handlePaymentSubmit(async (values) => {
-    if (!selectedPatientId) return;
+    if (!selectedPatientId || registerPaymentMutation.isPending || checkingCredit || creditChanged || (values.amount <= 0 && !creditCoversBalance)) return;
     setFeedback(null);
-    await registerPaymentMutation.mutateAsync({ receivableId: selectedPatientReceivable?.id, values });
+    registerPaymentMutation.mutate({ receivableId: selectedPatientReceivable?.id, values });
   });
 
   const saveExpenseMutation = useMutation({
@@ -439,7 +480,7 @@ export function FinancialOverview({
     setFeedback(null);
     setRegisterMode("patient");
     setSelectedPatient({ id: receivable.patientId, name: receivable.patientName });
-    setSelectedPatientReceivable(receivable);
+    selectAccount(receivable);
     setShowReceivableRegister(true);
   };
 
@@ -624,10 +665,10 @@ export function FinancialOverview({
 
       {/* Receivable register modal */}
       {showReceivableRegister ? (
-        <Modal title="Registrar pagamento" onClose={() => { setShowReceivableRegister(false); setSelectedPatient(null); setSelectedPatientReceivable(undefined); }}>
+        <Modal title="Registrar pagamento" onClose={() => { setShowReceivableRegister(false); setSelectedPatient(null); selectAccount(); }}>
           {feedback ? <p role="status" className="mb-3 text-sm text-[var(--muted)]">{feedback}</p> : null}
           <div className="toolbar-inline mb-4">
-            <button className={cn("btn btn-sm", registerMode === "patient" ? "btn-brand-outline" : "btn-ghost")} onClick={() => { setRegisterMode("patient"); setSelectedPatientReceivable(undefined); }} type="button">Paciente</button>
+            <button className={cn("btn btn-sm", registerMode === "patient" ? "btn-brand-outline" : "btn-ghost")} onClick={() => { setRegisterMode("patient"); selectAccount(); }} type="button">Paciente</button>
             <button className={cn("btn btn-sm", registerMode === "expense" ? "btn-brand-outline" : "btn-ghost")} onClick={() => { setRegisterMode("expense"); openNewExpense(); }} type="button">Despesa da clinica</button>
           </div>
           {registerMode === "patient" ? (
@@ -640,11 +681,30 @@ export function FinancialOverview({
                   inlineResults
                   onChange={patient => {
                     setSelectedPatient(patient);
-                    setSelectedPatientReceivable(undefined);
+                    selectAccount();
                   }}
                 />
               </Field>
-              {selectedPatientId ? <button className="btn btn-ghost btn-sm justify-self-start" type="button" onClick={() => setSelectedPatientReceivable(undefined)}>Registrar sem consulta</button> : null}
+              {creditChanged && <p role="alert" className="text-sm text-[var(--danger)]">
+                O saldo mudou. <button type="button" className="underline" onClick={() => selectAccount(selectedPatientReceivable)}>Rever abatimento</button>
+              </p>}
+              {selectedPatientId && patientCredit.isError && <p role="alert" className="text-sm text-[var(--danger)]">
+                Não foi possível consultar o crédito. <button type="button" className="underline" onClick={() => void patientCredit.refetch()}>Tentar novamente</button>
+              </p>}
+              {selectedPatientId && !creditChanged && !patientCredit.isError && (patientCredit.data ?? 0) > 0 && <div className="rounded-md border border-[var(--border)] bg-[var(--surface-brand)] p-3 text-sm">
+                <p role="status" className="font-semibold">Crédito disponível de {formatCurrency(patientCredit.data ?? 0)}</p>
+                {usableCredit > 0 ? <label className="mt-2 flex items-center gap-2">
+                  <input type="checkbox" checked={creditAmount > 0} disabled={patientCredit.isFetching || patientCredit.isError}
+                    onChange={event => {
+                      const applied = event.target.checked ? usableCredit : 0;
+                      setCreditAmount(applied);
+                      setPaymentValue("amount", Number((outstanding - applied).toFixed(2)));
+                    }} />
+                  Usar {formatCurrency(usableCredit)} nesta consulta
+                </label> : <p>Selecione uma consulta em aberto para usar o crédito.</p>}
+                {creditAmount > 0 && <p className="mt-1">Restante a pagar de {formatCurrency(cashDue)} · Crédito após o uso de {formatCurrency((patientCredit.data ?? 0) - creditAmount)}</p>}
+              </div>}
+              {selectedPatientId ? <button className="btn btn-ghost btn-sm justify-self-start" type="button" onClick={() => selectAccount()}>Registrar sem consulta</button> : null}
               {selectedPatientId && patientReceivables.length === 0 ? (
                 <p className="text-sm text-[var(--muted)]">Nenhum recebivel pendente para este paciente.</p>
               ) : null}
@@ -670,7 +730,7 @@ export function FinancialOverview({
                             <td className="numeric">{formatCurrency(r.outstandingAmount ?? 0)}</td>
                             <td>{r.dueDate ? new Date(r.dueDate).toLocaleDateString("pt-BR") : "-"}</td>
                             <td>
-                              <button className="btn btn-ghost btn-sm" onClick={() => setSelectedPatientReceivable(r)} type="button">
+                              <button className="btn btn-ghost btn-sm" onClick={() => selectAccount(r)} type="button">
                                 {r.id === selectedPatientReceivable?.id ? "Selecionado" : "Selecionar"}
                               </button>
                             </td>
@@ -688,8 +748,13 @@ export function FinancialOverview({
                       {selectedPatientReceivable ? `Pagamento: ${selectedPatientReceivable.patientName} - ${formatCurrency(selectedPatientReceivable.outstandingAmount ?? 0)} em aberto` : "Pagamento sem consulta"}
                     </p>
                   </div>
-                  <Field error={paymentErrors.amount?.message} label="Valor">
-                    <input className="input-field" max={selectedPatientReceivable?.outstandingAmount ?? undefined} min={0.01} step="0.01" type="number" {...registerPayment("amount")} />
+                  {!selectedPatientReceivable && <label className="flex items-center gap-2 text-sm md:col-span-2">
+                    <input type="checkbox" checked={generateCredit} onChange={event => setGenerateCredit(event.target.checked)} />
+                    Gerar crédito para o paciente
+                  </label>}
+                  {!creditCoversBalance && <>
+                  <Field error={paymentErrors.amount?.message} label={creditAmount > 0 ? "Valor a receber agora" : "Valor"}>
+                    <input className="input-field" max={selectedPatientReceivable ? cashDue : undefined} min={0.01} required step="0.01" type="number" {...registerPayment("amount")} />
                   </Field>
                   <Field error={paymentErrors.paymentMethod?.message} label="Forma de pagamento">
                     <select className="input-field" {...registerPayment("paymentMethod")}>
@@ -715,10 +780,11 @@ export function FinancialOverview({
                   <Field error={paymentErrors.notes?.message} label="Observacoes">
                     <input className="input-field" {...registerPayment("notes")} />
                   </Field>
+                  </>}
                   <div className="md:col-span-2 flex justify-end gap-3">
-                    <button className="btn btn-ghost btn-sm" onClick={() => { setShowReceivableRegister(false); }} type="button">Cancelar</button>
-                    <button className="btn btn-primary" disabled={registerPaymentMutation.isPending} type="submit">
-                      {registerPaymentMutation.isPending ? <span className="spinner" /> : "Confirmar pagamento"}
+                    <button className="btn btn-ghost btn-sm" onClick={() => { setShowReceivableRegister(false); setSelectedPatient(null); selectAccount(); }} type="button">Cancelar</button>
+                    <button className="btn btn-primary" disabled={registerPaymentMutation.isPending || checkingCredit || creditChanged} type="submit">
+                      {registerPaymentMutation.isPending ? <span className="spinner" /> : creditCoversBalance ? "Confirmar abatimento" : "Confirmar pagamento"}
                     </button>
                   </div>
                 </form>
@@ -763,8 +829,8 @@ export function FinancialOverview({
                   {payments.map((p) => (
                     <tr key={p.id}>
                       <td>{p.patientName ?? "-"}</td>
-                      <td className="numeric">{formatCurrency(p.amount ?? 0)}</td>
-                      <td>{p.paymentMethod}</td>
+                      <td className="numeric">{formatCurrency(p.creditApplied || p.amount || 0)}</td>
+                      <td>{paymentMethodLabel(p)}</td>
                       <td>{p.destinationBank ?? "-"}</td>
                       <td>{p.paidAt ? new Date(p.paidAt).toLocaleDateString("pt-BR") : "-"}</td>
                       {canManageReceivables ? <td><button className="btn btn-danger btn-sm" type="button" disabled={deletePaymentMutation.isPending} onClick={() => deletePayment(p)}>Excluir pagamento</button></td> : null}
@@ -1154,8 +1220,8 @@ export function FinancialOverview({
                   {payments.map((p) => (
                     <tr key={p.id}>
                       <td>{p.patientName ?? "-"}</td>
-                      <td className="numeric">{formatCurrency(p.amount ?? 0)}</td>
-                      <td>{p.paymentMethod}</td>
+                      <td className="numeric">{formatCurrency(p.creditApplied || p.amount || 0)}</td>
+                      <td>{paymentMethodLabel(p)}</td>
                       <td>{p.destinationBank ?? "-"}</td>
                       <td>{p.paidAt ? new Date(p.paidAt).toLocaleDateString("pt-BR") : "-"}</td>
                       {canManageReceivables ? <td><button className="btn btn-danger btn-sm" type="button" disabled={deletePaymentMutation.isPending} onClick={() => deletePayment(p)}>Excluir pagamento</button></td> : null}

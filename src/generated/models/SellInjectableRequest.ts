@@ -8,5 +8,6 @@ export type SellInjectableRequest = {
     saleId: string;
     expectedPrice: number;
     expectedApplicationCount: number;
+    quantity?: number;
 };
 

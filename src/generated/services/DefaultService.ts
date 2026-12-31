@@ -892,6 +892,22 @@ export class DefaultService {
         });
     }
     /**
+     * @param patientId
+     * @returns number Available patient credit in BRL
+     * @throws ApiError
+     */
+    public static patientCredit(
+        patientId: string,
+    ): CancelablePromise<number> {
+        return __request(OpenAPI, {
+            method: 'GET',
+            url: '/financial/patients/{patientId}/credit',
+            path: {
+                'patientId': patientId,
+            },
+        });
+    }
+    /**
      * @param requestBody
      * @returns ReceivableResponse Created
      * @throws ApiError
